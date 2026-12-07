@@ -334,17 +334,45 @@ public class MovieProcessorTransactionService {
     List<String> titles = new ArrayList<>(movie.getAlternativeTitles());
     titles.add(movie.getOriginalTitle());
 
-    // Words of 3 letters or fewer (the, a, of, in, ...) are too common to count as a real title
-    // match on their own - without this, a filename for a completely different movie can still
-    // score > 0 just by containing "the", which is how the year-only false-positive case got in.
-    long titleScore = titles.stream().mapToLong(title -> {
-      String[] tokens = title.toLowerCase().split("[\\s:,'.()+\\-]+");
-      return Arrays.stream(tokens)
-          .filter(t -> t.length() > 3 && name.contains(t))
-          .count();
-    }).max().orElse(0L);
+    // A title only counts as matched when ALL of its significant words appear in the filename as
+    // whole words. Matching just some of them let a different movie through whenever it shared a
+    // single word - e.g. "The Last House" matched "The.Last.Temptation.of.Becky.2026...mkv" via
+    // "last" alone. Score = number of words matched, for the best-matching title (0 if none).
+    Set<String> nameWords = new HashSet<>(words(fileName));
+    long titleScore = titles.stream()
+        .filter(Objects::nonNull)
+        .mapToLong(title -> {
+          List<String> significant = significantWords(title);
+          if (significant.isEmpty() || !nameWords.containsAll(significant)) return 0L;
+          return significant.size();
+        })
+        .max().orElse(0L);
 
     return new FileNameScore(titleScore, yearBonus);
+  }
+
+  /**
+   * Words of 3 letters or fewer (the, a, of, in, ...) are too common to count as a title match on
+   * their own, so they're skipped - unless the title consists only of such words ("Up", "It",
+   * "Her"), in which case all of its words are required.
+   */
+  private static List<String> significantWords(String title) {
+    List<String> all = words(title);
+    List<String> long_ = all.stream().filter(w -> w.length() > 3).toList();
+    return long_.isEmpty() ? all : long_;
+  }
+
+  /**
+   * Lowercase, diacritics stripped, apostrophes dropped (so "Ocean's" -> "oceans" on both sides),
+   * then split on anything that isn't a letter or digit.
+   */
+  private static List<String> words(String s) {
+    String normalized = java.text.Normalizer.normalize(s.toLowerCase(), java.text.Normalizer.Form.NFD)
+        .replaceAll("\\p{M}+", "")
+        .replaceAll("['’`]", "");
+    return Arrays.stream(normalized.split("[^\\p{L}\\p{N}]+"))
+        .filter(w -> !w.isEmpty())
+        .toList();
   }
 
   private boolean processMediaFile(Movie movie, ReleaseCandidate rc,
