@@ -27,6 +27,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
@@ -193,23 +195,30 @@ public class EpisodeProcessorTransactionService {
                 log.info("Claiming file index={} for rc={}", mediaFile.index(), rc.infoHash());
                 grabberrClient.claimFile(torrent.id(), mediaFile.index());
                 shouldBreak = true;
-              } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED) {
-                if (fileStatus.metadata() != null) {
-                  if (validateMetadata(fileStatus.metadata(), episode, rc)) {
-                    grabberrClient.cacheFile(torrent.id(), mediaFile.index());
+              } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED
+                  || fileStatus.status() == GrabberrClient.FileDownloadStatus.DONE) {
+                // Prefer the metadata grabberr captured when the download finished. Without it
+                // (grabberr's own ffprobe failed), the file has to be cached so it can be probed
+                // from S3 - whether or not caching is enabled.
+                String metadata = fileStatus.metadata();
+                if (metadata == null && fileStatus.signedUrl() == null) {
+                  log.info("No grabberr metadata for rc={}, requesting S3 cache to probe it", rc.infoHash());
+                  grabberrClient.cacheFile(torrent.id(), mediaFile.index());
+                } else {
+                  if (metadata == null) {
+                    metadata = probeSignedUrl(fileStatus.signedUrl(), rc);
+                  }
+                  boolean accepted = metadata != null && processMediaFile(episode, rc, mediaFile, fileStatus, metadata);
+                  if (accepted) {
+                    episode.addToWhiteList(rc.infoHash());
                   } else {
                     episode.addToBlackList(rc.infoHash(), BlacklistReason.PROCESSING_FAILED);
-                    unclaimFileQuietly(torrent.id(), mediaFile.index(), rc.infoHash());
                   }
-                } else {
-                  grabberrClient.cacheFile(torrent.id(), mediaFile.index());
-                }
-                shouldBreak = true;
-              } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DONE) {
-                if (processMediaFile(episode, rc, mediaFile, fileStatus)) {
-                  episode.addToWhiteList(rc.infoHash());
-                } else {
-                  episode.addToBlackList(rc.infoHash(), BlacklistReason.PROCESSING_FAILED);
+                  if (!accepted || !config.fileCachingEnabled) {
+                    unclaimFileAfterCommit(torrent.id(), mediaFile.index(), rc.infoHash());
+                  } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED) {
+                    requestCacheQuietly(torrent.id(), mediaFile.index(), rc.infoHash());
+                  }
                 }
                 shouldBreak = true;
               } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.FAILED) {
@@ -430,24 +439,32 @@ public class EpisodeProcessorTransactionService {
     return false;
   }
 
-  private boolean processMediaFile(Episode episode, ReleaseCandidate rc,
-                                   GrabberrClient.TorrentFile mediaFile,
-                                   GrabberrClient.FileDownloadDTO fileStatus) {
+  /** Runs ffprobe on the cached S3 copy. Only used when grabberr has no metadata for the file. */
+  private String probeSignedUrl(String signedUrl, ReleaseCandidate rc) {
     try {
-      String signedUrl = fileStatus.signedUrl();
       ProcessBuilder pb = new ProcessBuilder(
           "ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", "-show_streams", signedUrl);
       pb.redirectErrorStream(true);
       Process process = pb.start();
       String output = new String(process.getInputStream().readAllBytes());
       int exitCode = process.waitFor();
-
       if (exitCode != 0) {
         log.warn("ffprobe failed (exit={}) for rc={}: {}", exitCode, rc.infoHash(), output.strip());
-        return false;
+        return null;
       }
+      return output;
+    } catch (Exception e) {
+      log.error("ffprobe failed for rc={}: {}", rc.infoHash(), e.getMessage());
+      return null;
+    }
+  }
 
-      JsonNode root = objectMapper.readTree(output);
+  private boolean processMediaFile(Episode episode, ReleaseCandidate rc,
+                                   GrabberrClient.TorrentFile mediaFile,
+                                   GrabberrClient.FileDownloadDTO fileStatus,
+                                   String metadataJson) {
+    try {
+      JsonNode root = objectMapper.readTree(metadataJson);
       JsonNode streams = root.path("streams");
       JsonNode format = root.path("format");
 
@@ -494,7 +511,7 @@ public class EpisodeProcessorTransactionService {
       String torrentSource = resolveTorrentSource(rc.infoHash());
 
       Release release = new Release(rc.infoHash(), mediaFile.name(),
-          fileStatus.fileSizeBytes(), rc.resolution(), width, height, rc.ripType(), null,
+          fileSizeBytes(fileStatus, mediaFile), rc.resolution(), width, height, rc.ripType(), null,
           runtimeSeconds, audioTracks, subtitleTracks, Instant.now(), torrentSource, mediaFile.index(), null);
 
       AddReleaseResult result = episode.addRelease(release);
@@ -507,29 +524,6 @@ public class EpisodeProcessorTransactionService {
 
     } catch (Exception e) {
       log.error("processMediaFile failed for rc={}: {}", rc.infoHash(), e.getMessage());
-      return false;
-    }
-  }
-
-  private boolean validateMetadata(String metadataJson, Episode episode, ReleaseCandidate rc) {
-    try {
-      JsonNode root = objectMapper.readTree(metadataJson);
-      JsonNode streams = root.path("streams");
-      if (streams.isEmpty() || !"video".equals(streams.get(0).path("codec_type").asText())) return false;
-      boolean hasAudio = false;
-      for (JsonNode s : streams) {
-        if ("audio".equals(s.path("codec_type").asText())) { hasAudio = true; break; }
-      }
-      if (!hasAudio) return false;
-      String durationStr = root.path("format").path("duration").asText(null);
-      if (durationStr != null && episode.getRuntimeSeconds() != null && episode.getRuntimeSeconds() > 0) {
-        double duration = Double.parseDouble(durationStr);
-        double expected = episode.getRuntimeSeconds();
-        if (Math.abs(duration - expected) > 0.25 * expected) return false;
-      }
-      return true;
-    } catch (Exception e) {
-      log.warn("Failed to parse metadata for rc={}: {}", rc.infoHash(), e.getMessage());
       return false;
     }
   }
@@ -689,6 +683,34 @@ public class EpisodeProcessorTransactionService {
     } catch (Exception e) {
       log.error("Failed to delete torrent download for rc={}: {}", infoHash, e.getMessage());
     }
+  }
+
+  // grabberr only reports the size once the file is cached; before that use the torrent's own.
+  private static Long fileSizeBytes(GrabberrClient.FileDownloadDTO fileStatus, GrabberrClient.TorrentFile mediaFile) {
+    return fileStatus.fileSizeBytes() != null ? fileStatus.fileSizeBytes() : mediaFile.sizeBytes();
+  }
+
+  private void requestCacheQuietly(String torrentDownloadId, int fileIndex, String infoHash) {
+    try {
+      grabberrClient.cacheFile(torrentDownloadId, fileIndex);
+    } catch (Exception e) {
+      log.warn("Failed to request cache for rc={}: {}", infoHash, e.getMessage());
+    }
+  }
+
+  // Unclaiming lets grabberr delete the file, so only do it once the release (or the blacklist
+  // entry) is committed - otherwise a failed commit would leave us re-downloading it from scratch.
+  private void unclaimFileAfterCommit(String torrentDownloadId, int fileIndex, String infoHash) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      unclaimFileQuietly(torrentDownloadId, fileIndex, infoHash);
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        unclaimFileQuietly(torrentDownloadId, fileIndex, infoHash);
+      }
+    });
   }
 
   private void unclaimFileQuietly(String torrentDownloadId, int fileIndex, String infoHash) {

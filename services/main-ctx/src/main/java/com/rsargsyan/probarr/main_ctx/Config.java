@@ -90,6 +90,13 @@ public class Config {
   @Value("${movie.max-file-size-bytes:53687091200}") // 50 GB default
   public long maxFileSizeBytes;
 
+  // Ask grabberr to cache (copy to S3) each accepted release file. Off by default: releases are
+  // built from the metadata grabberr captures on download, so the S3 copy isn't needed. Caching
+  // is still requested regardless of this flag when grabberr has no metadata for a file, so it
+  // can be probed from S3.
+  @Value("${probarr.file-caching-enabled:false}")
+  public boolean fileCachingEnabled;
+
   @Value("${movie.queued-timeout-seconds:86400}") // 24 hours default
   public int queuedTimeoutSeconds;
 
