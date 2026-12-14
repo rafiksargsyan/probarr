@@ -1,11 +1,18 @@
 package com.rsargsyan.probarr.main_ctx.core.domain.service;
 
+import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.LegacyExclusion;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
  * Rejects releases matching Radarr custom formats configured with score -10000
  * (BR-DISK, 3D, Extras, LQ, LQ Release Title, Upscaled, DV, Trailer)
  * plus the Raw-HD quality which was disabled in the quality profile.
+ *
+ * AV1, Dolby Vision and the YIFY / YTS / RARBG / GalaxyRG groups are not rejected: {@link #legacyExclusions}
+ * marks them instead, so they're kept as candidates but ignored by the legacy selection algorithm.
  */
 public class ReleaseTitleFilter {
 
@@ -55,16 +62,23 @@ public class ReleaseTitleFilter {
   private static final Pattern LQ_GROUP = Pattern.compile(
       "(?i)^(24xHD|41RGB|4K4U|AROMA|aXXo|AZAZE|BARC0DE|BdC|beAst|BRiNK|C4K|CDDHD|CHAOS|CHD|CHX|CiNE" +
       "|CREATiVE24|CrEwSaDe|CTFOH|d3g|DDR|DepraveD|DNL|EPiC|EuReKA|EVO|FaNGDiNG0|FGT|FRDS|FZHD" +
-      "|GalaxyRG|GHD|GHOSTS|GPTHD|HDS|HDT|HDTime|HDWinG|HiQVE|iNTENSO|iPlanet|iVy|jennaortega(UHD)?" +
+      "|GHD|GHOSTS|GPTHD|HDS|HDT|HDTime|HDWinG|HiQVE|iNTENSO|iPlanet|iVy|jennaortega(UHD)?" +
       "|JFF|KiNGDOM|KIRA|L0SERNIGHT|LAMA|Leffe|Liber8|LiGaS|MarkII|MeGusta|mHD|mSD|MTeam|MT" +
-      "|MySiLU|NhaNc3|nHD|nikt0|nSD|OFT|PATOMiEL|PiRaTeS|PRODJi|PSA|PTNK|RARBG|RDN|Rifftrax" +
+      "|MySiLU|NhaNc3|nHD|nikt0|nSD|OFT|PATOMiEL|PiRaTeS|PRODJi|PSA|PTNK|RDN|Rifftrax" +
       "|RU4HD|SANTi|SasukeducK|Scene|ShieldBearer|STUTTERSHIT|SWTYBLZ|tarunk9c|TBS|TG|TEKNO3D" +
-      "|Tigole|TIKO|VIDEOHOLE|VISIONPLUSHDR(-X|1000)?|WAF|WiKi|worldmkv|x0r|XLF|YIFY|YTS(\\.(MX|LT|AG))?|Zero00|Zeus)$"
+      "|Tigole|TIKO|VIDEOHOLE|VISIONPLUSHDR(-X|1000)?|WAF|WiKi|worldmkv|x0r|XLF|Zero00|Zeus)$"
   );
 
   // Pahe and NoGroup have partial match patterns — keep them separate
   private static final Pattern LQ_GROUP_PARTIAL = Pattern.compile(
       "(?i)(Pahe(\\.(ph|in))?\\b|NoGr(ou)?p|\\b24xHD\\b)"
+  );
+
+  // LQ groups that are kept (marked) rather than rejected. Matched anywhere in the title, since
+  // they're often written in brackets ("[YTS.MX]") rather than as a "-GROUP" suffix.
+  private static final Pattern MARKED_LQ_GROUP = Pattern.compile(
+      "\\b(YIFY|YTS|RARBG|GalaxyRG(265)?)\\b",
+      Pattern.CASE_INSENSITIVE
   );
 
   // --- Upscaled ---
@@ -83,28 +97,31 @@ public class ReleaseTitleFilter {
   );
 
   // --- Trailer (title part; size check done separately) ---
+  // Whole words only; UNICODE_CHARACTER_CLASS so \\b also works around the Cyrillic words.
   private static final Pattern TRAILER_TITLE = Pattern.compile(
-      "trailer|\u0442\u0440\u0435\u0439\u043b\u0435\u0440|\u0442\u0438\u0437\u0435\u0440|tizer|soundtrack",
-      Pattern.CASE_INSENSITIVE
+      "\\b(trailer|\u0442\u0440\u0435\u0439\u043b\u0435\u0440|\u0442\u0438\u0437\u0435\u0440|tizer|soundtrack)\\b",
+      Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS
   );
 
   private static final long TWO_GB = 2L * 1024 * 1024 * 1024;
 
   /**
    * Returns the name of the matching format/quality if the release should be rejected, or null if it passes.
+   *
+   * @param checkTrailer whether to apply the small-"trailer" check. Callers turn it off for TV
+   *                     (episodes are routinely under the size threshold) and for titles whose own
+   *                     name contains one of the trailer words (e.g. "Trailer Park Boys").
    */
-  public static String reject(String title, Long sizeBytes) {
+  public static String reject(String title, Long sizeBytes, boolean checkTrailer) {
     if (title == null) return null;
 
-    if (AV1.matcher(title).find())        return "AV1";
     if (BR_DISK.matcher(title).find())   return "BR-DISK";
     if (THREE_D.matcher(title).find())   return "3D";
     if (EXTRAS.matcher(title).find())    return "Extras";
     if (LQ_TITLE.matcher(title).find())  return "LQ (Release Title)";
     if (UPSCALED.matcher(title).find())  return "Upscaled";
-    if (DV.matcher(title).find())        return "DV";
 
-    if (TRAILER_TITLE.matcher(title).find() && sizeBytes != null && sizeBytes < TWO_GB)
+    if (checkTrailer && TRAILER_TITLE.matcher(title).find() && sizeBytes != null && sizeBytes < TWO_GB)
       return "Trailer";
 
     String group = extractGroup(title);
@@ -114,6 +131,22 @@ public class ReleaseTitleFilter {
     }
 
     return null;
+  }
+
+  /** Reasons to keep the release but leave it out of the legacy selection algorithm. */
+  public static List<LegacyExclusion> legacyExclusions(String title) {
+    List<LegacyExclusion> result = new ArrayList<>();
+    if (title == null) return result;
+    if (AV1.matcher(title).find())             result.add(LegacyExclusion.AV1);
+    if (DV.matcher(title).find())              result.add(LegacyExclusion.DOLBY_VISION);
+    if (MARKED_LQ_GROUP.matcher(title).find()) result.add(LegacyExclusion.LQ_GROUP);
+    return result;
+  }
+
+  /** True if any of the given names (a movie's or show's own titles) contains a trailer word. */
+  public static boolean containsTrailerWord(List<String> names) {
+    if (names == null) return false;
+    return names.stream().anyMatch(n -> n != null && TRAILER_TITLE.matcher(n).find());
   }
 
   private static String extractGroup(String title) {

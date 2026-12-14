@@ -8,6 +8,7 @@ import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.Edition;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.Locale;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.ReleaseCandidate;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.Resolution;
+import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.LegacyExclusion;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.RipType;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.TorrentTracker;
 import com.rsargsyan.probarr.main_ctx.core.ports.client.IndexerClient;
@@ -62,6 +63,11 @@ public class MovieScanTransactionService {
   private List<ReleaseCandidate> buildCandidates(List<IndexerClient.IndexerRelease> releases, Movie movie) {
     List<String> blackList = movie.getBlackList().stream().map(e -> e.infoHash()).toList();
     List<String> whiteList = movie.getWhiteList();
+    List<String> ownTitles = new ArrayList<>();
+    ownTitles.add(movie.getOriginalTitle());
+    if (movie.getAlternativeTitles() != null) ownTitles.addAll(movie.getAlternativeTitles());
+    // Don't take "Trailer" in a release title as a sign of a trailer if the movie's own name has it.
+    boolean checkTrailer = !ReleaseTitleFilter.containsTrailerWord(ownTitles);
     List<ReleaseCandidate> result = new ArrayList<>();
     for (IndexerClient.IndexerRelease r : releases) {
       try {
@@ -98,7 +104,7 @@ public class MovieScanTransactionService {
             continue;
           }
         }
-        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes());
+        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes(), checkTrailer);
         if (rejection != null) {
           log.info("Skipping '{}': rejected by filter '{}'", r.title(), rejection);
           continue;
@@ -118,6 +124,7 @@ public class MovieScanTransactionService {
             continue;
           }
         }
+        List<LegacyExclusion> legacyExclusions = ReleaseTitleFilter.legacyExclusions(r.title());
         if (movie.getRuntimeMinutes() != null && r.sizeInBytes() != null && r.sizeInBytes() > 0) {
           long runtimeSeconds = movie.getRuntimeMinutes() * 60L;
           long bitrateKbps = (r.sizeInBytes() * 8L) / (runtimeSeconds * 1000L);
@@ -126,8 +133,7 @@ public class MovieScanTransactionService {
             continue;
           }
           if (ripType == RipType.BR && r.sizeInBytes() / runtimeSeconds < 1_500_000) {
-            log.info("Skipping '{}': BR bitrate {}/s below minimum 1500000 bytes/s", r.title(), r.sizeInBytes() / runtimeSeconds);
-            continue;
+            legacyExclusions.add(LegacyExclusion.LOW_BITRATE_BLURAY);
           }
         }
         result.add(new ReleaseCandidate(
@@ -142,8 +148,12 @@ public class MovieScanTransactionService {
             Edition.fromTitle(r.title()),
             r.publishDate(),
             TitleLanguageParser.parse(r.title()),
-            r.title()
+            r.title(),
+            legacyExclusions
         ));
+        if (!legacyExclusions.isEmpty()) {
+          log.info("Keeping '{}' outside the legacy algorithm: {}", r.title(), legacyExclusions);
+        }
       } catch (Exception e) {
         log.warn("Skipping release '{}': {}", r.title(), e.getMessage());
       }

@@ -85,6 +85,8 @@ public class MovieProcessorTransactionService {
       if (movie.isBlacklisted(rc.infoHash())) continue;
       if (movie.isWhiteListed(rc.infoHash())) continue;
       if (movie.isOnCoolDown(rc.infoHash())) continue;
+      // Kept for the upcoming direct-stream selection; the legacy algorithm doesn't consider it.
+      if (rc.excludedFromLegacy()) continue;
       if (rc.tracker() != null && rc.tracker().isLanguageSpecific()) {
         boolean betterAlreadyAccepted = false;
         for (int j = 0; j < i; j++) {
@@ -240,7 +242,8 @@ public class MovieProcessorTransactionService {
     boolean allDone = candidates.stream().allMatch(rc ->
         movie.isBlacklisted(rc.infoHash())
         || movie.isWhiteListed(rc.infoHash())
-        || movie.isOnCoolDown(rc.infoHash()));
+        || movie.isOnCoolDown(rc.infoHash())
+        || rc.excludedFromLegacy());
     if (allDone) {
       log.info("All candidates processed for '{}', clearing RC list", movie.getOriginalTitle());
       movie.clearReleaseCandidates();

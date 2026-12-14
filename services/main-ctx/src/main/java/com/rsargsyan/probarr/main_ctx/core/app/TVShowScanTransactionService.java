@@ -158,7 +158,7 @@ public class TVShowScanTransactionService {
           }
         }
 
-        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes());
+        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes(), false);
         if (rejection != null) {
           log.info("Skipping '{}': rejected by filter '{}'", r.title(), rejection);
           continue;
@@ -181,7 +181,8 @@ public class TVShowScanTransactionService {
             null,
             r.publishDate(),
             TitleLanguageParser.parse(r.title()),
-            r.title()
+            r.title(),
+            ReleaseTitleFilter.legacyExclusions(r.title())
         );
 
         for (Season season : seasons) {
@@ -316,7 +317,7 @@ public class TVShowScanTransactionService {
           }
         }
 
-        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes());
+        String rejection = ReleaseTitleFilter.reject(r.title(), r.sizeInBytes(), false);
         if (rejection != null) {
           log.info("Skipping '{}': rejected by filter '{}'", r.title(), rejection);
           continue;
@@ -332,7 +333,8 @@ public class TVShowScanTransactionService {
             r.infoHash(), r.downloadUrl(), r.infoUrl(),
             TorrentTracker.fromJackettName(r.tracker()).orElse(null),
             r.sizeInBytes(), r.seeders(), resolution, ripType, null,
-            r.publishDate(), TitleLanguageParser.parse(r.title()), r.title()
+            r.publishDate(), TitleLanguageParser.parse(r.title()), r.title(),
+            ReleaseTitleFilter.legacyExclusions(r.title())
         );
 
         if (seasonNumber == null) {

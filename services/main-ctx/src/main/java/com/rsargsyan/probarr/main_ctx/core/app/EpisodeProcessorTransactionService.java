@@ -97,6 +97,8 @@ public class EpisodeProcessorTransactionService {
       if (episode.isBlacklisted(rc.infoHash())) continue;
       if (episode.isWhiteListed(rc.infoHash())) continue;
       if (episode.isOnCoolDown(rc.infoHash())) continue;
+      // Kept for the upcoming direct-stream selection; the legacy algorithm doesn't consider it.
+      if (rc.excludedFromLegacy()) continue;
       if (rc.tracker() != null && rc.tracker().isLanguageSpecific()
           && rc.tracker() != TorrentTracker.RUTOR
           && rc.tracker() != TorrentTracker.RUTRACKER_ORG
@@ -254,7 +256,8 @@ public class EpisodeProcessorTransactionService {
     boolean allDone = candidates.stream().allMatch(rc ->
         episode.isBlacklisted(rc.infoHash())
         || episode.isWhiteListed(rc.infoHash())
-        || episode.isOnCoolDown(rc.infoHash()));
+        || episode.isOnCoolDown(rc.infoHash())
+        || rc.excludedFromLegacy());
     if (allDone) {
       log.info("All candidates processed for episode '{}', clearing RC list", label);
       episode.clearReleaseCandidates();
