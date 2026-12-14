@@ -22,7 +22,7 @@ public record ClientMovieDTO(
 ) {
 
   public static ClientMovieDTO from(Movie movie) {
-    List<ClientReleaseDTO> releases = movie.getReleases().stream()
+    List<ClientReleaseDTO> releases = movie.getLegacyReleases().stream()
         .map(ClientReleaseDTO::from)
         .toList();
     return new ClientMovieDTO(

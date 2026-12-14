@@ -3,6 +3,7 @@ package com.rsargsyan.probarr.main_ctx.core.app;
 import com.rsargsyan.probarr.main_ctx.Config;
 import com.rsargsyan.probarr.main_ctx.core.Util;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.ClientEpisodeDTO;
+import com.rsargsyan.probarr.main_ctx.core.app.dto.ClientFullReleaseDTO;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.EpisodeCreationDTO;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.EpisodeDTO;
 import com.rsargsyan.probarr.main_ctx.core.domain.aggregate.Episode;
@@ -61,6 +62,31 @@ public class EpisodeService {
         .findByTvShowIdAndSeasonNumberAndEpisodeNumber(tvShow.getId(), seasonNumber, episodeNumber)
         .orElseThrow(ResourceNotFoundException::new);
     return ClientEpisodeDTO.from(episode);
+  }
+
+  public List<ClientFullReleaseDTO> getClientEpisodeReleasesByTvShowId(String tvShowIdStr, int seasonNumber, int episodeNumber) {
+    Long tvShowId = Util.validateTSID(tvShowIdStr);
+    return toFullReleases(findEpisode(tvShowId, seasonNumber, episodeNumber));
+  }
+
+  public List<ClientFullReleaseDTO> getClientEpisodeReleasesByTvShowTmdbId(Long tmdbId, int seasonNumber, int episodeNumber) {
+    TVShow tvShow = tvShowRepository.findByTmdbId(tmdbId).orElseThrow(ResourceNotFoundException::new);
+    return toFullReleases(findEpisode(tvShow.getId(), seasonNumber, episodeNumber));
+  }
+
+  public List<ClientFullReleaseDTO> getClientEpisodeReleasesByTvShowTvdbId(Long tvdbId, int seasonNumber, int episodeNumber) {
+    TVShow tvShow = tvShowRepository.findByTvdbId(tvdbId).orElseThrow(ResourceNotFoundException::new);
+    return toFullReleases(findEpisode(tvShow.getId(), seasonNumber, episodeNumber));
+  }
+
+  private Episode findEpisode(Long tvShowId, int seasonNumber, int episodeNumber) {
+    return episodeRepository
+        .findByTvShowIdAndSeasonNumberAndEpisodeNumber(tvShowId, seasonNumber, episodeNumber)
+        .orElseThrow(ResourceNotFoundException::new);
+  }
+
+  private static List<ClientFullReleaseDTO> toFullReleases(Episode episode) {
+    return episode.getReleases().stream().map(ClientFullReleaseDTO::from).toList();
   }
 
   public List<EpisodeDTO> listEpisodes(String tvShowIdStr, Integer seasonNumber) {

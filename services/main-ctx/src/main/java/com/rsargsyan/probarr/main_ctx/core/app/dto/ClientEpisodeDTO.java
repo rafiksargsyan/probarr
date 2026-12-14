@@ -17,7 +17,7 @@ public record ClientEpisodeDTO(
         episode.getTvShow().getTmdbId(),
         episode.getSeasonNumber() != null ? episode.getSeasonNumber() : 0,
         episode.getEpisodeNumber() != null ? episode.getEpisodeNumber() : 0,
-        episode.getReleases().stream().map(ClientMovieDTO.ClientReleaseDTO::from).toList()
+        episode.getLegacyReleases().stream().map(ClientMovieDTO.ClientReleaseDTO::from).toList()
     );
   }
 }

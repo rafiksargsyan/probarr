@@ -30,19 +30,61 @@ public record Release(
     List<String> replacedInfoHashes,
     // Latest seed count the indexer reported for this torrent; refreshed on every scan that finds
     // it. Null for releases stored before this field existed, until their next scan.
-    Integer seeders
+    Integer seeders,
+    // Container / video details. Null for releases stored before this field existed.
+    MediaInfo mediaInfo,
+    // Whether the release came from a candidate the legacy selection algorithm considers. Null for
+    // releases stored before this field existed - those all were legacy.
+    Boolean legacy,
+    // Set when the legacy algorithm replaced this release with a better one (that one's infoHash).
+    // The release is kept for the full release list but no longer part of the legacy view.
+    String replacedBy
 ) {
 
   public Release withReplacedInfoHashes(List<String> hashes) {
     return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
         ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
-        addedAt, torrentSource, fileIndex, hashes, seeders);
+        addedAt, torrentSource, fileIndex, hashes, seeders, mediaInfo, legacy, replacedBy);
   }
 
   public Release withSeeders(Integer seeders) {
     return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
         ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
-        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders);
+        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders, mediaInfo, legacy, replacedBy);
+  }
+
+  public Release withReplacedBy(String replacedBy) {
+    return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
+        ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
+        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders, mediaInfo, legacy, replacedBy);
+  }
+
+  // The helpers below are deliberately not named isXxx/getXxx: they must not end up as extra
+  // properties in the stored JSON.
+
+  /** Came from a candidate the legacy algorithm considers (whether or not it was replaced since). */
+  public boolean inLegacy() {
+    return legacy == null || legacy;
+  }
+
+  /** Part of the legacy view: a legacy release that hasn't been replaced. */
+  public boolean inLegacyView() {
+    return inLegacy() && replacedBy == null;
+  }
+
+  public List<AudioTrack> legacyAudioTracks() {
+    return audioTracks == null ? List.of() : audioTracks.stream().filter(AudioTrack::inLegacy).toList();
+  }
+
+  public List<SubtitleTrack> legacySubtitleTracks() {
+    return subtitleTracks == null ? List.of() : subtitleTracks.stream().filter(SubtitleTrack::inLegacy).toList();
+  }
+
+  /** This release as the legacy APIs show it: only the tracks the legacy algorithm uses. */
+  public Release toLegacyView() {
+    return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
+        ripType, edition, runtimeSeconds, legacyAudioTracks(), legacySubtitleTracks(),
+        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders, mediaInfo, legacy, replacedBy);
   }
 
   // Priority lists per locale (index 0 = highest priority)
@@ -93,16 +135,18 @@ public record Release(
    * Returns null if they are incomparable (should coexist), positive if r1 is better,
    * negative if r2 is better, 0 if tied (use compare2 as tiebreaker).
    *
-   * Releases with different editions are always incomparable.
+   * Releases with different editions are always incomparable. Only legacy tracks are compared.
    */
   public static Integer compare(Release r1, Release r2) {
     if (r1.edition() != null && r2.edition() != null && r1.edition() != r2.edition()) return null;
 
-    List<AudioTrack> r1Unmatched = new ArrayList<>(r1.audioTracks());
-    List<AudioTrack> r2Unmatched = new ArrayList<>(r2.audioTracks());
+    List<AudioTrack> r1Audio = r1.legacyAudioTracks();
+    List<AudioTrack> r2Audio = r2.legacyAudioTracks();
+    List<AudioTrack> r1Unmatched = new ArrayList<>(r1Audio);
+    List<AudioTrack> r2Unmatched = new ArrayList<>(r2Audio);
 
-    for (AudioTrack a1 : r1.audioTracks()) {
-      for (AudioTrack a2 : r2.audioTracks()) {
+    for (AudioTrack a1 : r1Audio) {
+      for (AudioTrack a2 : r2Audio) {
         Integer cmp = compareAudio(a1, a2);
         if (cmp == null) continue;
         if (cmp <= 0) r1Unmatched.remove(a1);
@@ -141,7 +185,7 @@ public record Release(
     if (Math.abs(r1.addedAt().toEpochMilli() - r2.addedAt().toEpochMilli()) < sevenDaysMs) {
       int ripCmp = Integer.compare(r1.ripType().quality(), r2.ripType().quality());
       if (ripCmp != 0) return ripCmp;
-      int subsCmp = Integer.compare(r1.subtitleTracks().size(), r2.subtitleTracks().size());
+      int subsCmp = Integer.compare(r1.legacySubtitleTracks().size(), r2.legacySubtitleTracks().size());
       if (subsCmp != 0) return subsCmp;
       return 0;
     }

@@ -29,6 +29,14 @@ import SearchIcon from '@mui/icons-material/Search';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
+  CandidateMarks,
+  ReleaseStatusChip,
+  TrackCount,
+  releaseStatus,
+  sortReleases,
+  videoSummary,
+} from '../components/ReleaseMarks/ReleaseMarks';
+import {
   getMovie, updateMovie, triggerScan,
   addToBlackList, removeFromBlackList,
   addToWhiteList, removeFromWhiteList,
@@ -296,6 +304,7 @@ export function MovieDetailPage() {
                   <TableCell>Rip</TableCell>
                   <TableCell>Edition</TableCell>
                   <TableCell>Languages</TableCell>
+                  <TableCell>Marks</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -314,6 +323,7 @@ export function MovieDetailPage() {
                     <TableCell sx={{ fontSize: 12 }}>{rc.ripType}</TableCell>
                     <TableCell sx={{ fontSize: 12 }}>{rc.edition ?? '—'}</TableCell>
                     <TableCell sx={{ fontSize: 12 }}>{rc.languages?.join(', ') || '—'}</TableCell>
+                    <TableCell sx={{ fontSize: 12 }}><CandidateMarks candidate={rc} /></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -333,10 +343,12 @@ export function MovieDetailPage() {
           <Table size="small">
             <TableHead>
               <TableRow>
+                <TableCell>Status</TableCell>
                 <TableCell>Info Hash</TableCell>
                 <TableCell>File Path</TableCell>
                 <TableCell>Size</TableCell>
-                <TableCell>Codec</TableCell>
+                <TableCell>Seeders</TableCell>
+                <TableCell>Video</TableCell>
                 <TableCell>Resolution</TableCell>
                 <TableCell>Rip</TableCell>
                 <TableCell>Runtime</TableCell>
@@ -347,18 +359,25 @@ export function MovieDetailPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {movie.releases.map((r) => (
-                <TableRow key={r.infoHash} hover sx={{ cursor: 'pointer' }} onClick={() => setSelectedRelease(r)}>
+              {sortReleases(movie.releases).map((r) => (
+                <TableRow
+                  key={r.infoHash}
+                  hover
+                  sx={{ cursor: 'pointer', opacity: releaseStatus(r) === 'replaced' ? 0.6 : 1 }}
+                  onClick={() => setSelectedRelease(r)}
+                >
+                  <TableCell><ReleaseStatusChip release={r} /></TableCell>
                   <TableCell><Typography sx={{ fontFamily: 'monospace', fontSize: 12 }}>{r.infoHash.slice(0, 8)}…</Typography></TableCell>
                   <TableCell sx={{ fontSize: 12, maxWidth: 300, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.filePath ?? '—'}</TableCell>
                   <TableCell sx={{ fontSize: 12 }}>{formatBytes(r.fileSizeBytes)}</TableCell>
-                  <TableCell sx={{ fontSize: 12 }}>{r.videoCodec ?? '—'}</TableCell>
+                  <TableCell sx={{ fontSize: 12 }}>{r.seeders ?? '—'}</TableCell>
+                  <TableCell sx={{ fontSize: 12, whiteSpace: 'nowrap' }}>{videoSummary(r.mediaInfo)}</TableCell>
                   <TableCell sx={{ fontSize: 12 }}>{r.resolution}</TableCell>
                   <TableCell sx={{ fontSize: 12 }}>{r.ripType}</TableCell>
                   <TableCell sx={{ fontSize: 12 }}>{r.runtimeSeconds != null ? `${Math.floor(r.runtimeSeconds / 60)}m` : '—'}</TableCell>
-                  <TableCell sx={{ fontSize: 12 }}>{r.audioTracks?.length ?? 0}</TableCell>
-                  <TableCell sx={{ fontSize: 12 }}>{r.subtitleTracks?.length ?? 0}</TableCell>
-                  <TableCell sx={{ fontSize: 12 }}>{formatDate(r.createdAt)}</TableCell>
+                  <TableCell sx={{ fontSize: 12 }}><TrackCount tracks={r.audioTracks} /></TableCell>
+                  <TableCell sx={{ fontSize: 12 }}><TrackCount tracks={r.subtitleTracks} /></TableCell>
+                  <TableCell sx={{ fontSize: 12 }}>{formatDate(r.addedAt) ?? '—'}</TableCell>
                   <TableCell>
                     <IconButton
                       size="small"

@@ -6,9 +6,7 @@ import com.rsargsyan.probarr.main_ctx.Config;
 import com.rsargsyan.probarr.main_ctx.core.domain.aggregate.Episode;
 import com.rsargsyan.probarr.main_ctx.core.domain.localentity.AudioTrack;
 import com.rsargsyan.probarr.main_ctx.core.domain.localentity.SubtitleTrack;
-import com.rsargsyan.probarr.main_ctx.core.domain.service.AudioAuthorParser;
-import com.rsargsyan.probarr.main_ctx.core.domain.service.AudioVoiceTypeParser;
-import com.rsargsyan.probarr.main_ctx.core.domain.service.SubsAuthorParser;
+import com.rsargsyan.probarr.main_ctx.core.domain.service.MediaMetadataParser;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.AddReleaseResult;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.AudioAuthor;
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.AudioVoiceType;
@@ -99,6 +97,7 @@ public class EpisodeProcessorTransactionService {
       if (episode.isOnCoolDown(rc.infoHash())) continue;
       // Kept for the upcoming direct-stream selection; the legacy algorithm doesn't consider it.
       if (rc.excludedFromLegacy()) continue;
+      boolean legacy = true;
       if (rc.tracker() != null && rc.tracker().isLanguageSpecific()
           && rc.tracker() != TorrentTracker.RUTOR
           && rc.tracker() != TorrentTracker.RUTRACKER_ORG
@@ -108,16 +107,18 @@ public class EpisodeProcessorTransactionService {
         for (int j = 0; j < i; j++) {
           ReleaseCandidate prevRc = candidates.get(j);
           if (rc.tracker() == prevRc.tracker()
+              && !prevRc.excludedFromLegacy()
               && episode.isWhiteListed(prevRc.infoHash())) {
             betterAlreadyAccepted = true;
             break;
           }
         }
         if (betterAlreadyAccepted) {
-          log.debug("Blacklisting rc={} for episode='{}': superseded by better release from same tracker",
+          // Superseded only in the legacy algorithm: still processed and added to the release
+          // list, but as a non-legacy release
+          log.debug("rc={} for episode='{}' superseded by better release from same tracker, processing as non-legacy",
               rc.infoHash(), label);
-          episode.addToBlackList(rc.infoHash(), BlacklistReason.SUPERSEDED);
-          continue;
+          legacy = false;
         }
       }
 
@@ -186,7 +187,8 @@ public class EpisodeProcessorTransactionService {
               log.warn("No media file found for rc={} episode='{}', blacklisting", rc.infoHash(), label);
               episode.addToBlackList(rc.infoHash(), BlacklistReason.NO_MEDIA_FILE);
               deleteTorrentDownloadQuietly(torrent.id(), rc.infoHash());
-            } else if (mediaFile.sizeBytes() > config.maxFileSizeBytes) {
+            } else if (legacy && mediaFile.sizeBytes() > config.maxFileSizeBytes) {
+              // The size limit belongs to the legacy algorithm only
               log.warn("Media file too large ({} bytes) for rc={}, blacklisting",
                   mediaFile.sizeBytes(), rc.infoHash());
               episode.addToBlackList(rc.infoHash(), BlacklistReason.FILE_TOO_LARGE);
@@ -210,7 +212,7 @@ public class EpisodeProcessorTransactionService {
                   if (metadata == null) {
                     metadata = probeSignedUrl(fileStatus.signedUrl(), rc);
                   }
-                  boolean accepted = metadata != null && processMediaFile(episode, rc, mediaFile, fileStatus, metadata);
+                  boolean accepted = metadata != null && processMediaFile(episode, rc, mediaFile, fileStatus, metadata, legacy);
                   if (accepted) {
                     episode.addToWhiteList(rc.infoHash());
                   } else {
@@ -465,7 +467,8 @@ public class EpisodeProcessorTransactionService {
   private boolean processMediaFile(Episode episode, ReleaseCandidate rc,
                                    GrabberrClient.TorrentFile mediaFile,
                                    GrabberrClient.FileDownloadDTO fileStatus,
-                                   String metadataJson) {
+                                   String metadataJson,
+                                   boolean legacy) {
     try {
       JsonNode root = objectMapper.readTree(metadataJson);
       JsonNode streams = root.path("streams");
@@ -503,19 +506,21 @@ public class EpisodeProcessorTransactionService {
         runtimeSeconds = (int) duration;
       }
 
-      List<AudioTrack> audioTracks = extractAudioTracks(streams, episode.getTvShow().getOriginalLocale());
-      if (audioTracks.isEmpty()) {
+      List<AudioTrack> audioTracks = MediaMetadataParser.extractAudioTracks(streams, episode.getTvShow().getOriginalLocale());
+      // Same check as before: judged on the tracks the legacy algorithm uses
+      if (audioTracks.stream().noneMatch(AudioTrack::inLegacy)) {
         log.warn("No audio tracks with detectable language for rc={}, blacklisting", rc.infoHash());
         episode.addToBlackList(rc.infoHash(), BlacklistReason.NO_AUDIO_TRACKS);
         return false;
       }
-      List<SubtitleTrack> subtitleTracks = extractSubtitleTracks(streams, episode.getTvShow().getOriginalLocale());
+      List<SubtitleTrack> subtitleTracks = MediaMetadataParser.extractSubtitleTracks(streams, episode.getTvShow().getOriginalLocale());
 
       String torrentSource = resolveTorrentSource(rc.infoHash());
 
       Release release = new Release(rc.infoHash(), mediaFile.name(),
           fileSizeBytes(fileStatus, mediaFile), rc.resolution(), width, height, rc.ripType(), null,
-          runtimeSeconds, audioTracks, subtitleTracks, Instant.now(), torrentSource, mediaFile.index(), null, rc.seeders());
+          runtimeSeconds, audioTracks, subtitleTracks, Instant.now(), torrentSource, mediaFile.index(), null, rc.seeders(),
+          MediaMetadataParser.parseMediaInfo(root), legacy, null);
 
       AddReleaseResult result = episode.addRelease(release);
       log.info("Release for episode '{}' rc={}: {}", episodeLabel(episode), rc.infoHash(),
@@ -529,105 +534,6 @@ public class EpisodeProcessorTransactionService {
       log.error("processMediaFile failed for rc={}: {}", rc.infoHash(), e.getMessage());
       return false;
     }
-  }
-
-  private List<AudioTrack> extractAudioTracks(JsonNode streams, Locale originalLocale) {
-    int numUndefinedAudio = 0;
-    for (JsonNode s : streams) {
-      if (!"audio".equals(s.path("codec_type").asText())) continue;
-      String lc = s.path("tags").path("language").asText(null);
-      if (lc == null || "und".equals(lc)) numUndefinedAudio++;
-    }
-    List<AudioTrack> result = new ArrayList<>();
-    for (JsonNode s : streams) {
-      if (!"audio".equals(s.path("codec_type").asText())) continue;
-      int channels = s.path("channels").asInt(0);
-      String langCode = s.path("tags").path("language").asText(null);
-      if ((langCode == null || "und".equals(langCode)) && numUndefinedAudio > 1) continue;
-      String streamTitle = s.path("tags").path("title").asText(null);
-      Locale language = Locale.fromISO639_2(langCode).orElse(null);
-      AudioAuthor author = AudioAuthorParser.parse(streamTitle);
-      AudioVoiceType voiceType = AudioVoiceTypeParser.parse(streamTitle, author, language, originalLocale);
-      if (voiceType == AudioVoiceType.ORIGINAL && originalLocale != null) {
-        language = originalLocale;
-      } else if (language != null && originalLocale != null) {
-        String detectedTag = language.getTag();
-        String originalTag = originalLocale.getTag();
-        if (originalTag.startsWith(detectedTag + "-")) language = originalLocale;
-      }
-      if (language != null && streamTitle != null) language = refineLocaleFromTitle(language, streamTitle);
-      if (language == null) continue;
-      addAudioTrack(result, new AudioTrack(s.path("index").asInt(), language, channels == 0 ? null : channels, voiceType, author));
-    }
-    return result;
-  }
-
-  private static Locale refineLocaleFromTitle(Locale locale, String streamTitle) {
-    String t = streamTitle.toLowerCase();
-    if (locale == Locale.ES) {
-      if (t.contains("latin")) return Locale.ES_419;
-      if (t.contains("spain")) return Locale.ES_ES;
-    }
-    if (locale == Locale.FR) {
-      if (t.contains("canad") || t.contains("vfq")) return Locale.FR_CA;
-      if (t.contains("france") || t.contains("vff")) return Locale.FR_FR;
-    }
-    if (locale == Locale.PT) {
-      if (t.contains("brazil") || streamTitle.contains("BR")) return Locale.PT_BR;
-      if (t.contains("portugal")) return Locale.PT_PT;
-    }
-    return locale;
-  }
-
-  private static void addAudioTrack(List<AudioTrack> tracks, AudioTrack track) {
-    if (track.voiceType() == AudioVoiceType.COMMENTARY) {
-      boolean hasCommentaryForLang = tracks.stream()
-          .anyMatch(t -> t.voiceType() == AudioVoiceType.COMMENTARY
-              && java.util.Objects.equals(t.language(), track.language()));
-      if (!hasCommentaryForLang) tracks.add(track);
-      return;
-    }
-    for (AudioTrack existing : tracks) {
-      Integer cmp = Release.compareAudio(existing, track);
-      if (cmp != null && cmp >= 0) return;
-    }
-    tracks.removeIf(existing -> Release.compareAudio(existing, track) != null);
-    tracks.add(track);
-  }
-
-  private List<SubtitleTrack> extractSubtitleTracks(JsonNode streams, Locale originalLocale) {
-    List<SubtitleTrack> result = new ArrayList<>();
-    for (JsonNode s : streams) {
-      if (!"subtitle".equals(s.path("codec_type").asText())) continue;
-      String codecName = s.path("codec_name").asText(null);
-      if (!"subrip".equals(codecName) && !"ass".equals(codecName) && !"webvtt".equals(codecName)) continue;
-      String langCode = s.path("tags").path("language").asText(null);
-      String streamTitle = s.path("tags").path("title").asText(null);
-      Locale language = Locale.fromISO639_2(langCode).orElse(null);
-      if (language != null && originalLocale != null) {
-        String detectedTag = language.getTag();
-        String originalTag = originalLocale.getTag();
-        if (originalTag.startsWith(detectedTag + "-")) language = originalLocale;
-      }
-      if (language != null && streamTitle != null) language = refineLocaleFromTitle(language, streamTitle);
-      if (language == null) continue;
-      SubsAuthor author = SubsAuthorParser.parse(streamTitle);
-      SubsType subsType = SubsType.fromTitle(streamTitle);
-      addSubtitleTrack(result, new SubtitleTrack(s.path("index").asInt(), language, subsType, author));
-    }
-    return result;
-  }
-
-  private static void addSubtitleTrack(List<SubtitleTrack> tracks, SubtitleTrack track) {
-    for (SubtitleTrack existing : tracks) {
-      Integer cmp = Release.compareSubs(existing, track);
-      if (cmp != null && cmp >= 0) return;
-    }
-    tracks.removeIf(existing -> {
-      Integer cmp = Release.compareSubs(existing, track);
-      return cmp != null && cmp < 0;
-    });
-    tracks.add(track);
   }
 
   // No fallback to null here on purpose: a Release with no torrentSource is unusable (q62 can

@@ -119,7 +119,11 @@ export interface MovieReleaseCandidate {
   releaseAt: string | null;
   languages: string[];
   title: string | null;
+  // Non-empty: kept as a candidate but ignored by the legacy selection algorithm
+  legacyExclusions?: LegacyExclusion[];
 }
+
+export type LegacyExclusion = 'AV1' | 'DOLBY_VISION' | 'LQ_GROUP' | 'LOW_BITRATE_BLURAY';
 
 export interface Movie {
   id: string;
@@ -184,18 +188,47 @@ export interface Episode {
   scanStartedAt: string | null;
 }
 
+// `legacy`: whether the legacy selection algorithm uses the track (null on old data = legacy)
 export interface AudioTrack {
+  streamIndex: number;
   language: string | null;
-  codec: string;
-  channels: number;
-  isDefault: boolean;
+  channels: number | null;
+  voiceType: string | null;
+  author: string | null;
+  codec?: string | null;
+  profile?: string | null;
+  channelLayout?: string | null;
+  sampleRate?: number | null;
+  bitrate?: number | null;
+  legacy?: boolean | null;
 }
 
 export interface SubtitleTrack {
+  streamIndex: number;
   language: string | null;
-  format: string;
-  isDefault: boolean;
-  isForced: boolean;
+  subsType: string | null;
+  author: string | null;
+  codec?: string | null;
+  legacy?: boolean | null;
+}
+
+export type HdrFormat = 'SDR' | 'HDR10' | 'HLG' | 'DOLBY_VISION';
+
+export interface MediaInfo {
+  container: string | null;
+  overallBitrate: number | null;
+  videoCodec: string | null;
+  videoProfile: string | null;
+  videoLevel: number | null;
+  videoCodecTag: string | null;
+  bitDepth: number | null;
+  pixelFormat: string | null;
+  hdr: HdrFormat | null;
+  dvProfile: number | null;
+  dvCompatibilityId: number | null;
+  frameRate: number | null;
+  interlaced: boolean | null;
+  videoBitrate: number | null;
 }
 
 export type Resolution = 'SD' | 'HD_720P' | 'FHD_1080P' | 'UHD_4K' | 'UHD_8K';
@@ -203,13 +236,24 @@ export type RipType = 'CAM' | 'TELESYNC' | 'DVD' | 'HDTV' | 'WEB' | 'BR';
 
 export interface Release {
   infoHash: string;
-  filePath: string;
-  fileSizeBytes: number;
-  videoCodec: string;
+  filePath: string | null;
+  fileSizeBytes: number | null;
   resolution: Resolution;
+  width: number | null;
+  height: number | null;
   ripType: RipType;
-  runtimeSeconds: number;
+  edition: string | null;
+  runtimeSeconds: number | null;
   audioTracks: AudioTrack[];
   subtitleTracks: SubtitleTrack[];
-  createdAt: string;
+  addedAt: string | null;
+  torrentSource: string | null;
+  fileIndex: number | null;
+  replacedInfoHashes: string[] | null;
+  seeders?: number | null;
+  mediaInfo?: MediaInfo | null;
+  // From a candidate the legacy algorithm considers (null on old data = legacy)
+  legacy?: boolean | null;
+  // Set when the legacy algorithm replaced this release; infoHash of the replacement
+  replacedBy?: string | null;
 }

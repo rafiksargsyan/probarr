@@ -1,6 +1,7 @@
 package com.rsargsyan.probarr.main_ctx.core.app;
 
 import com.rsargsyan.probarr.main_ctx.core.Util;
+import com.rsargsyan.probarr.main_ctx.core.app.dto.ClientFullReleaseDTO;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.ClientMovieDTO;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.MovieCreationDTO;
 import com.rsargsyan.probarr.main_ctx.core.app.dto.MovieDTO;
@@ -50,6 +51,19 @@ public class MovieService {
   public ClientMovieDTO getClientMovie(String idStr) {
     Long id = Util.validateTSID(idStr);
     return ClientMovieDTO.from(movieRepository.findById(id).orElseThrow(ResourceNotFoundException::new));
+  }
+
+  public List<ClientFullReleaseDTO> getClientMovieReleases(String idStr) {
+    Long id = Util.validateTSID(idStr);
+    return toFullReleases(movieRepository.findById(id).orElseThrow(ResourceNotFoundException::new));
+  }
+
+  public List<ClientFullReleaseDTO> getClientMovieReleasesByTmdbId(Long tmdbId) {
+    return toFullReleases(movieRepository.findByTmdbId(tmdbId).orElseThrow(ResourceNotFoundException::new));
+  }
+
+  private static List<ClientFullReleaseDTO> toFullReleases(Movie movie) {
+    return movie.getReleases().stream().map(ClientFullReleaseDTO::from).toList();
   }
 
   public ClientMovieDTO getClientMovieByTmdbId(Long tmdbId) {

@@ -311,8 +311,19 @@ public class Movie extends AggregateRoot {
    * Returns true if the release was accepted.
    */
   public AddReleaseResult addRelease(Release newRelease) {
+    // Releases outside the legacy algorithm are just kept: they never replace, and are never
+    // replaced by, legacy releases.
+    if (!newRelease.inLegacy()) {
+      if (releases.stream().anyMatch(r -> r.infoHash().equalsIgnoreCase(newRelease.infoHash()))) {
+        return AddReleaseResult.REJECTED;
+      }
+      releases.add(newRelease);
+      touch();
+      return new AddReleaseResult(true, List.of());
+    }
     List<Release> toReplace = new ArrayList<>();
     for (Release existing : releases) {
+      if (!existing.inLegacyView()) continue;
       Integer cmp = Release.compare(existing, newRelease);
       if (cmp == null) continue;
       if (cmp > 0) return AddReleaseResult.REJECTED; // existing is strictly better — reject
@@ -320,7 +331,7 @@ public class Movie extends AggregateRoot {
         if (existing.infoHash().equals(newRelease.infoHash())) return AddReleaseResult.REJECTED;
         if (Release.compare2(existing, newRelease) >= 0) return AddReleaseResult.REJECTED; // existing wins tiebreaker
         List<String> replaced = collectReplacedHashes(List.of(existing));
-        releases.remove(existing);
+        markReplaced(List.of(existing), newRelease.infoHash());
         releases.add(newRelease.withReplacedInfoHashes(replaced));
         touch();
         return new AddReleaseResult(true, List.of(existing));
@@ -329,13 +340,29 @@ public class Movie extends AggregateRoot {
     }
     if (!toReplace.isEmpty()) {
       List<String> replaced = collectReplacedHashes(toReplace);
-      releases.removeAll(toReplace);
+      markReplaced(toReplace, newRelease.infoHash());
       releases.add(newRelease.withReplacedInfoHashes(replaced));
     } else {
       releases.add(newRelease);
     }
     touch();
     return new AddReleaseResult(true, toReplace);
+  }
+
+  // Replaced releases are kept (they can still be good direct-stream options) but leave the
+  // legacy view; the new release lists them in replacedInfoHashes, as before.
+  private void markReplaced(List<Release> replaced, String replacedByInfoHash) {
+    for (int i = 0; i < releases.size(); i++) {
+      Release r = releases.get(i);
+      if (replaced.stream().anyMatch(x -> x.infoHash().equalsIgnoreCase(r.infoHash()))) {
+        releases.set(i, r.withReplacedBy(replacedByInfoHash));
+      }
+    }
+  }
+
+  /** Releases as the legacy APIs show them: non-replaced legacy releases with their legacy tracks. */
+  public List<Release> getLegacyReleases() {
+    return releases.stream().filter(Release::inLegacyView).map(Release::toLegacyView).toList();
   }
 
   private static List<String> collectReplacedHashes(List<Release> replaced) {
