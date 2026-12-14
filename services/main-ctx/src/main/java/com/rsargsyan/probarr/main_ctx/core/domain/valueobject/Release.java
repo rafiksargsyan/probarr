@@ -27,13 +27,22 @@ public record Release(
     Instant addedAt,
     String torrentSource,
     Integer fileIndex,
-    List<String> replacedInfoHashes
+    List<String> replacedInfoHashes,
+    // Latest seed count the indexer reported for this torrent; refreshed on every scan that finds
+    // it. Null for releases stored before this field existed, until their next scan.
+    Integer seeders
 ) {
 
   public Release withReplacedInfoHashes(List<String> hashes) {
     return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
         ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
-        addedAt, torrentSource, fileIndex, hashes);
+        addedAt, torrentSource, fileIndex, hashes, seeders);
+  }
+
+  public Release withSeeders(Integer seeders) {
+    return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
+        ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
+        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders);
   }
 
   // Priority lists per locale (index 0 = highest priority)

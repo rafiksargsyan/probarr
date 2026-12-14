@@ -347,6 +347,20 @@ public class Movie extends AggregateRoot {
     return hashes;
   }
 
+  /** Refreshes the seed count of releases found in a scan (keys: lower-cased infoHash). */
+  public void updateReleaseSeeders(java.util.Map<String, Integer> seedersByInfoHash) {
+    boolean changed = false;
+    for (int i = 0; i < releases.size(); i++) {
+      Release r = releases.get(i);
+      Integer seeders = seedersByInfoHash.get(r.infoHash().toLowerCase());
+      if (seeders != null && !seeders.equals(r.seeders())) {
+        releases.set(i, r.withSeeders(seeders));
+        changed = true;
+      }
+    }
+    if (changed) touch();
+  }
+
   public void clearReleaseCandidates() {
     this.releaseCandidates = new ArrayList<>();
     touch();

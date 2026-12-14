@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -56,7 +57,7 @@ public class MovieScanTransactionService {
 
     List<ReleaseCandidate> candidates = buildCandidates(releases, movie);
 
-    persistCandidates(movieId, candidates);
+    persistCandidates(movieId, candidates, IndexerClient.seedersByInfoHash(releases));
     log.info("Scan complete for '{}': added {} candidate(s)", movie.getOriginalTitle(), candidates.size());
   }
 
@@ -178,9 +179,12 @@ public class MovieScanTransactionService {
   }
 
   @Transactional
-  public void persistCandidates(Long movieId, List<ReleaseCandidate> candidates) {
+  public void persistCandidates(Long movieId, List<ReleaseCandidate> candidates,
+                                Map<String, Integer> seedersByInfoHash) {
     Movie movie = movieRepository.findById(movieId)
         .orElseThrow(() -> new IllegalArgumentException("Movie not found: " + movieId));
+    // Whitelisted releases are skipped as candidates, but their seed count is still refreshed.
+    movie.updateReleaseSeeders(seedersByInfoHash);
     candidates.forEach(movie::addReleaseCandidate);
     movie.onScanCompleted();
     movieRepository.save(movie);

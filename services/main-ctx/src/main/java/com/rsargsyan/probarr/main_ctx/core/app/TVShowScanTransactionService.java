@@ -124,6 +124,10 @@ public class TVShowScanTransactionService {
     List<IndexerClient.IndexerRelease> releases = indexerClient.searchTvShowSeason(searchTitle, 0);
     log.info("Got {} releases from indexer for '{}'", releases.size(), searchTitle);
 
+    // Refresh seed counts of existing releases, including whitelisted ones skipped below.
+    Map<String, Integer> seedersByInfoHash = IndexerClient.seedersByInfoHash(releases);
+    allEpisodes.forEach(ep -> ep.updateReleaseSeeders(seedersByInfoHash));
+
     List<String> showNames = tvShow.getNames();
     boolean singleSeason = seasons.size() == 1;
     int added = 0;
@@ -285,6 +289,9 @@ public class TVShowScanTransactionService {
     List<IndexerClient.IndexerRelease> releases = indexerClient.searchTvShowSeason(searchTitle, 0);
     log.info("Got {} releases from indexer for episode [{}/S{}/E{}]",
         releases.size(), searchTitle, seasonNumber, episode.getEpisodeNumber());
+
+    // Refresh seed counts of existing releases, including whitelisted ones skipped below.
+    episode.updateReleaseSeeders(IndexerClient.seedersByInfoHash(releases));
 
     int added = 0;
     for (IndexerClient.IndexerRelease r : releases) {

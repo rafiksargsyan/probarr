@@ -515,7 +515,7 @@ public class EpisodeProcessorTransactionService {
 
       Release release = new Release(rc.infoHash(), mediaFile.name(),
           fileSizeBytes(fileStatus, mediaFile), rc.resolution(), width, height, rc.ripType(), null,
-          runtimeSeconds, audioTracks, subtitleTracks, Instant.now(), torrentSource, mediaFile.index(), null);
+          runtimeSeconds, audioTracks, subtitleTracks, Instant.now(), torrentSource, mediaFile.index(), null, rc.seeders());
 
       AddReleaseResult result = episode.addRelease(release);
       log.info("Release for episode '{}' rc={}: {}", episodeLabel(episode), rc.infoHash(),
