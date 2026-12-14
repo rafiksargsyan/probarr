@@ -187,13 +187,14 @@ public class EpisodeProcessorTransactionService {
               log.warn("No media file found for rc={} episode='{}', blacklisting", rc.infoHash(), label);
               episode.addToBlackList(rc.infoHash(), BlacklistReason.NO_MEDIA_FILE);
               deleteTorrentDownloadQuietly(torrent.id(), rc.infoHash());
-            } else if (legacy && mediaFile.sizeBytes() > config.maxFileSizeBytes) {
-              // The size limit belongs to the legacy algorithm only
-              log.warn("Media file too large ({} bytes) for rc={}, blacklisting",
-                  mediaFile.sizeBytes(), rc.infoHash());
-              episode.addToBlackList(rc.infoHash(), BlacklistReason.FILE_TOO_LARGE);
-              deleteTorrentDownloadQuietly(torrent.id(), rc.infoHash());
             } else {
+              // The size limit belongs to the legacy algorithm only: a larger file is still
+              // processed and added to the release list, as a non-legacy release
+              if (legacy && mediaFile.sizeBytes() > config.maxFileSizeBytes) {
+                log.info("Media file larger than legacy limit ({} bytes > {} bytes) for rc={}, processing as non-legacy",
+                    mediaFile.sizeBytes(), config.maxFileSizeBytes, rc.infoHash());
+                legacy = false;
+              }
               GrabberrClient.FileDownloadDTO fileStatus = grabberrClient.getFileStatus(torrent.id(), mediaFile.index());
               if (fileStatus == null) {
                 log.info("Claiming file index={} for rc={}", mediaFile.index(), rc.infoHash());

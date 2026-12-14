@@ -87,7 +87,7 @@ public class Config {
   @Value("${movie.enrichment-interval-seconds:604800}")
   public int movieEnrichmentIntervalSeconds;
 
-  // Legacy algorithm only: releases outside it are not size-limited
+  // Legacy algorithm only: larger files are still added, as non-legacy releases
   @Value("${movie.max-file-size-bytes:53687091200}") // 50 GB default
   public long maxFileSizeBytes;
 
