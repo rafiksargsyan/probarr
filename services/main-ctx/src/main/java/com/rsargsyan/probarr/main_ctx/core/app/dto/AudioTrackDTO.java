@@ -23,6 +23,6 @@ public record AudioTrackDTO(
   }
 
   public AudioTrack toEntity() {
-    return new AudioTrack(streamIndex, language, channels, voiceType, author, null, null, null, null, null, true);
+    return new AudioTrack(streamIndex, language, channels, voiceType, author, null, null, null, null, null, true, null);
   }
 }

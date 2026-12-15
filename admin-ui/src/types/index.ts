@@ -201,6 +201,7 @@ export interface AudioTrack {
   sampleRate?: number | null;
   bitrate?: number | null;
   legacy?: boolean | null;
+  title?: string | null;
 }
 
 export interface SubtitleTrack {
@@ -210,6 +211,7 @@ export interface SubtitleTrack {
   author: string | null;
   codec?: string | null;
   legacy?: boolean | null;
+  title?: string | null;
 }
 
 export type HdrFormat = 'SDR' | 'HDR10' | 'HLG' | 'DOLBY_VISION';

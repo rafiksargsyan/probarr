@@ -75,18 +75,19 @@ public record ClientFullReleaseDTO(
 
   public record AudioTrackDTO(int streamIndex, Locale language, Integer channels, boolean commentary,
                               AudioVoiceType voiceType, AudioAuthor author, String codec, String profile,
-                              String channelLayout, Integer sampleRate, Long bitrate, boolean legacy) {
+                              String channelLayout, Integer sampleRate, Long bitrate, boolean legacy, String title) {
     public static AudioTrackDTO from(AudioTrack t) {
       return new AudioTrackDTO(t.streamIndex(), t.language(), t.channels(),
           t.voiceType() == AudioVoiceType.COMMENTARY, t.voiceType(), t.author(), t.codec(), t.profile(),
-          t.channelLayout(), t.sampleRate(), t.bitrate(), t.inLegacy());
+          t.channelLayout(), t.sampleRate(), t.bitrate(), t.inLegacy(), t.title());
     }
   }
 
   public record SubtitleTrackDTO(int streamIndex, Locale language, SubsType subsType, SubsAuthor author,
-                                 String codec, boolean legacy) {
+                                 String codec, boolean legacy, String title) {
     public static SubtitleTrackDTO from(SubtitleTrack t) {
-      return new SubtitleTrackDTO(t.streamIndex(), t.language(), t.subsType(), t.author(), t.codec(), t.inLegacy());
+      return new SubtitleTrackDTO(t.streamIndex(), t.language(), t.subsType(), t.author(), t.codec(),
+          t.inLegacy(), t.title());
     }
   }
 }

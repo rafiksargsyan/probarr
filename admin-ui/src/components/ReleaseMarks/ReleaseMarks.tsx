@@ -39,12 +39,26 @@ export function ReleaseStatusChip({ release }: { release: Release }) {
   );
 }
 
-/** "legacy/total" track count; the legacy algorithm only uses (and the regular APIs only show) legacy tracks. */
+/** e.g. "#2 ru · DUB · PIFAGOR · ac3 — Dub, Pifagor" */
+function trackLabel(t: AudioTrack | SubtitleTrack): string {
+  const type = 'voiceType' in t ? t.voiceType : (t as SubtitleTrack).subsType;
+  const details = [t.language ?? '?', type, t.author, t.codec].filter(Boolean).join(' · ');
+  return `#${t.streamIndex} ${details}${t.title ? ` — ${t.title}` : ''}${t.legacy === false ? ' (non-legacy)' : ''}`;
+}
+
+/** "legacy/total" track count, listing the tracks on hover; the legacy algorithm only uses (and the regular APIs only show) legacy tracks. */
 export function TrackCount({ tracks }: { tracks: (AudioTrack | SubtitleTrack)[] | null | undefined }) {
   const all = tracks ?? [];
   const legacy = all.filter((t) => t.legacy !== false).length;
   return (
-    <Tooltip title={`${legacy} used by the legacy algorithm, ${all.length} in total`}>
+    <Tooltip
+      title={
+        <>
+          <div>{`${legacy} used by the legacy algorithm, ${all.length} in total`}</div>
+          {all.map((t) => <div key={t.streamIndex}>{trackLabel(t)}</div>)}
+        </>
+      }
+    >
       <span>{legacy === all.length ? all.length : `${legacy}/${all.length}`}</span>
     </Tooltip>
   );

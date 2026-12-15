@@ -63,7 +63,7 @@ public final class MediaMetadataParser {
       if (language == null) legacyCandidate = false;
       AudioTrack track = new AudioTrack(s.path("index").asInt(), language, channels == 0 ? null : channels,
           voiceType, author, text(s, "codec_name"), text(s, "profile"), text(s, "channel_layout"),
-          positiveInt(s, "sample_rate"), streamBitrate(s), false);
+          positiveInt(s, "sample_rate"), streamBitrate(s), false, streamTitle);
       all.add(track);
       if (legacyCandidate) addAudioTrack(legacy, track);
     }
@@ -88,7 +88,7 @@ public final class MediaMetadataParser {
       if (language != null && streamTitle != null) language = refineLocaleFromTitle(language, streamTitle);
       SubsAuthor author = SubsAuthorParser.parse(streamTitle);
       SubsType subsType = SubsType.fromTitle(streamTitle);
-      SubtitleTrack track = new SubtitleTrack(s.path("index").asInt(), language, subsType, author, codecName, false);
+      SubtitleTrack track = new SubtitleTrack(s.path("index").asInt(), language, subsType, author, codecName, false, streamTitle);
       all.add(track);
       // Legacy: only text subtitles with a known language
       if (TEXT_SUBTITLE_CODECS.contains(codecName) && language != null) addSubtitleTrack(legacy, track);

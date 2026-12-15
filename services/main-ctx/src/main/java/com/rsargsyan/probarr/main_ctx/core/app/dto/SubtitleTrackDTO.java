@@ -21,6 +21,6 @@ public record SubtitleTrackDTO(
   }
 
   public SubtitleTrack toEntity() {
-    return new SubtitleTrack(streamIndex, language, subsType, author, null, true);
+    return new SubtitleTrack(streamIndex, language, subsType, author, null, true, null);
   }
 }
