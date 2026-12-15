@@ -33,7 +33,8 @@ public record Release(
     Integer seeders,
     // Container / video details. Null for releases stored before this field existed.
     MediaInfo mediaInfo,
-    // Whether the release came from a candidate the legacy selection algorithm considers. Null for
+    // Whether the legacy selection algorithm accepted the release. False when it was superseded, over
+    // the size limit, or lost the comparison to an existing release. Null for
     // releases stored before this field existed - those all were legacy.
     Boolean legacy,
     // Set when the legacy algorithm replaced this release with a better one (that one's infoHash).
@@ -59,10 +60,16 @@ public record Release(
         addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders, mediaInfo, legacy, replacedBy);
   }
 
+  public Release withLegacy(Boolean legacy) {
+    return new Release(infoHash, filePath, fileSizeBytes, resolution, width, height,
+        ripType, edition, runtimeSeconds, audioTracks, subtitleTracks,
+        addedAt, torrentSource, fileIndex, replacedInfoHashes, seeders, mediaInfo, legacy, replacedBy);
+  }
+
   // The helpers below are deliberately not named isXxx/getXxx: they must not end up as extra
   // properties in the stored JSON.
 
-  /** Came from a candidate the legacy algorithm considers (whether or not it was replaced since). */
+  /** Accepted by the legacy algorithm (whether or not it was replaced since). */
   public boolean inLegacy() {
     return legacy == null || legacy;
   }

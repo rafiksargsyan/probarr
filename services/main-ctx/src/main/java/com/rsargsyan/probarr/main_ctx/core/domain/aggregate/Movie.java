@@ -313,23 +313,16 @@ public class Movie extends AggregateRoot {
   public AddReleaseResult addRelease(Release newRelease) {
     // Releases outside the legacy algorithm are just kept: they never replace, and are never
     // replaced by, legacy releases.
-    if (!newRelease.inLegacy()) {
-      if (releases.stream().anyMatch(r -> r.infoHash().equalsIgnoreCase(newRelease.infoHash()))) {
-        return AddReleaseResult.REJECTED;
-      }
-      releases.add(newRelease);
-      touch();
-      return new AddReleaseResult(true, List.of());
-    }
+    if (!newRelease.inLegacy()) return addNonLegacyRelease(newRelease);
     List<Release> toReplace = new ArrayList<>();
     for (Release existing : releases) {
       if (!existing.inLegacyView()) continue;
       Integer cmp = Release.compare(existing, newRelease);
       if (cmp == null) continue;
-      if (cmp > 0) return AddReleaseResult.REJECTED; // existing is strictly better — reject
+      if (cmp > 0) return addNonLegacyRelease(newRelease); // existing is strictly better
       if (cmp == 0) {
         if (existing.infoHash().equals(newRelease.infoHash())) return AddReleaseResult.REJECTED;
-        if (Release.compare2(existing, newRelease) >= 0) return AddReleaseResult.REJECTED; // existing wins tiebreaker
+        if (Release.compare2(existing, newRelease) >= 0) return addNonLegacyRelease(newRelease); // existing wins tiebreaker
         List<String> replaced = collectReplacedHashes(List.of(existing));
         markReplaced(List.of(existing), newRelease.infoHash());
         releases.add(newRelease.withReplacedInfoHashes(replaced));
@@ -347,6 +340,21 @@ public class Movie extends AggregateRoot {
     }
     touch();
     return new AddReleaseResult(true, toReplace);
+  }
+
+  private AddReleaseResult addNonLegacyRelease(Release release) {
+    if (releases.stream().anyMatch(r -> r.infoHash().equalsIgnoreCase(release.infoHash()))) {
+      return AddReleaseResult.REJECTED;
+    }
+    releases.add(release.withLegacy(false));
+    touch();
+    return new AddReleaseResult(true, List.of());
+  }
+
+  /** Whitelisted by the legacy algorithm, i.e. not merely kept as a non-legacy release. */
+  public boolean isAcceptedByLegacy(String infoHash) {
+    return isWhiteListed(infoHash)
+        && releases.stream().noneMatch(r -> r.infoHash().equalsIgnoreCase(infoHash) && !r.inLegacy());
   }
 
   // Replaced releases are kept (they can still be good direct-stream options) but leave the

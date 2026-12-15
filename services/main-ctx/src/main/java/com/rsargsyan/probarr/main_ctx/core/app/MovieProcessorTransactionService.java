@@ -92,7 +92,7 @@ public class MovieProcessorTransactionService {
           ReleaseCandidate prevRc = candidates.get(j);
           if (rc.tracker() == prevRc.tracker()
               && !prevRc.excludedFromLegacy()
-              && movie.isWhiteListed(prevRc.infoHash())) {
+              && movie.isAcceptedByLegacy(prevRc.infoHash())) {
             betterAlreadyAccepted = true;
             break;
           }
@@ -203,7 +203,8 @@ public class MovieProcessorTransactionService {
                   } else {
                     movie.addToBlackList(rc.infoHash(), BlacklistReason.PROCESSING_FAILED);
                   }
-                  if (!accepted || !config.fileCachingEnabled) {
+                  // Only releases the legacy algorithm accepted are cached
+                  if (!config.fileCachingEnabled || !movie.isAcceptedByLegacy(rc.infoHash())) {
                     unclaimFileAfterCommit(torrent.id(), mediaFile.index(), rc.infoHash());
                   } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED) {
                     requestCacheQuietly(torrent.id(), mediaFile.index(), rc.infoHash());
