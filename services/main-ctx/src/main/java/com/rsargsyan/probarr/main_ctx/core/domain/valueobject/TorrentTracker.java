@@ -17,7 +17,8 @@ public enum TorrentTracker {
   KINOZAL,
   TORRENT_GALAXY,
   NYAA,
-  KNABEN;
+  KNABEN,
+  YTS;
 
   public boolean isLanguageSpecific() {
     return this == RUTRACKER_ORG || this == RUTRACKER_RU || this == RUTOR
@@ -43,6 +44,7 @@ public enum TorrentTracker {
     if (n.contains("torrentgalaxy") || n.contains("torrent galaxy") || n.contains("tgx")) return Optional.of(TORRENT_GALAXY);
     if (n.contains("nyaa")) return Optional.of(NYAA);
     if (n.contains("knaben")) return Optional.of(KNABEN);
+    if (n.contains("yts")) return Optional.of(YTS);
     return Optional.empty();
   }
 }
