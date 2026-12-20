@@ -33,10 +33,21 @@ public final class MediaMetadataParser {
 
   private MediaMetadataParser() {}
 
+  // An audio track shorter than this share of the video is treated as broken (e.g. a dub that
+  // only covers the first minutes) and left out, so the release isn't offered in its language.
+  private static final double MIN_AUDIO_TO_VIDEO_DURATION = 0.9;
+
   public static List<AudioTrack> extractAudioTracks(JsonNode streams, Locale originalLocale) {
+    Double videoSeconds = null;
+    for (JsonNode s : streams) {
+      if (!"video".equals(s.path("codec_type").asText()) || s.path("disposition").path("attached_pic").asInt(0) == 1) continue;
+      Double d = streamDurationSeconds(s);
+      if (d != null && (videoSeconds == null || d > videoSeconds)) videoSeconds = d;
+    }
     int numUndefinedAudio = 0;
     for (JsonNode s : streams) {
       if (!"audio".equals(s.path("codec_type").asText())) continue;
+      if (isTruncated(s, videoSeconds)) continue;
       String lc = s.path("tags").path("language").asText(null);
       if (lc == null || "und".equals(lc)) numUndefinedAudio++;
     }
@@ -44,6 +55,7 @@ public final class MediaMetadataParser {
     List<AudioTrack> legacy = new ArrayList<>();
     for (JsonNode s : streams) {
       if (!"audio".equals(s.path("codec_type").asText())) continue;
+      if (isTruncated(s, videoSeconds)) continue;
       int channels = s.path("channels").asInt(0);
       String langCode = s.path("tags").path("language").asText(null);
       // Legacy: with several undefined-language audio tracks, none of them is used
@@ -69,6 +81,28 @@ public final class MediaMetadataParser {
     }
     Set<Integer> legacyIndices = legacy.stream().map(AudioTrack::streamIndex).collect(Collectors.toSet());
     return all.stream().map(t -> t.withLegacy(legacyIndices.contains(t.streamIndex()))).toList();
+  }
+
+  private static boolean isTruncated(JsonNode stream, Double videoSeconds) {
+    if (videoSeconds == null || videoSeconds <= 0) return false;
+    Double audioSeconds = streamDurationSeconds(stream);
+    return audioSeconds != null && audioSeconds < MIN_AUDIO_TO_VIDEO_DURATION * videoSeconds;
+  }
+
+  // ffprobe gives a stream's length as "duration" (mp4) or, for mkv, only as the DURATION tag
+  // mkvmerge writes ("00:01:36.032000000"). null when neither is there or parseable.
+  static Double streamDurationSeconds(JsonNode stream) {
+    String d = stream.path("duration").asText(null);
+    if (d != null) {
+      try { return Double.parseDouble(d); } catch (NumberFormatException ignored) {}
+    }
+    JsonNode tags = stream.path("tags");
+    String tag = tags.path("DURATION").asText(null);
+    if (tag == null) tag = tags.path("DURATION-eng").asText(null);
+    if (tag == null) return null;
+    Matcher m = Pattern.compile("^(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)$").matcher(tag.trim());
+    if (!m.matches()) return null;
+    return Integer.parseInt(m.group(1)) * 3600 + Integer.parseInt(m.group(2)) * 60 + Double.parseDouble(m.group(3));
   }
 
   public static List<SubtitleTrack> extractSubtitleTracks(JsonNode streams, Locale originalLocale) {
