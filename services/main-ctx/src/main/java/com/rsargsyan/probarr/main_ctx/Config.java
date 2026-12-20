@@ -32,6 +32,11 @@ public class Config {
   @Value("${blacklist.clear-interval-seconds:21600}")
   public int blacklistClearIntervalSeconds;
 
+  // Shared between movies and episodes - periodically empties the cool-down lists so releases
+  // that failed for a temporary reason (a tracker down, a timeout) get retried. 30 days default.
+  @Value("${cooldown.clear-interval-seconds:2592000}")
+  public int coolDownClearIntervalSeconds;
+
   @Value("${movie.min-bitrate-kbps}")
   public int minBitrateKbps;
 
@@ -51,6 +56,11 @@ public class Config {
 
   @Value("${movie.scan-skip-after-creation-months:1}")
   public int movieScanSkipAfterCreationMonths;
+
+  // Old movies (see above) are not dropped entirely: they are still scanned, just at this much
+  // slower interval. 30 days default.
+  @Value("${movie.old-scan-interval-seconds:2592000}")
+  public int movieOldScanIntervalSeconds;
 
   @Value("${movie.scan-delay-seconds}")
   public int movieScanDelaySeconds;
@@ -74,6 +84,11 @@ public class Config {
 
   @Value("${tvshow.scan-skip-after-creation-months:1}")
   public int tvShowScanSkipAfterCreationMonths;
+
+  // Old episodes (see above) are still included in a show's scan, but only once per this
+  // interval. 30 days default.
+  @Value("${tvshow.old-episode-scan-interval-seconds:2592000}")
+  public int tvShowOldEpisodeScanIntervalSeconds;
 
   @Value("${tvshow.enrichment-interval-seconds:604800}")
   public int tvShowEnrichmentIntervalSeconds;

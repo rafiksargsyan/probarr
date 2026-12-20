@@ -75,25 +75,28 @@ public class TVShowScanTransactionService {
     Instant createdAtCutoff = ZonedDateTime.now(ZoneOffset.UTC)
         .minusMonths(config.tvShowScanSkipAfterCreationMonths).toInstant();
 
+    // Old episodes (aired and created long enough ago) are only included once per the slower
+    // old-episode interval. A manual scan from the UI goes through scanEpisode directly and never
+    // hits this check.
+    Instant oldScanThreshold = Instant.now().minusSeconds(config.tvShowOldEpisodeScanIntervalSeconds);
+
     // Group episodes by season number for fast lookup, skipping those already in progress, done,
-    // or old-and-stale (aired and created long enough ago that further scheduled scans are a
-    // near-certain waste - a manual scan from the UI goes through scanEpisode directly and never
-    // hits this check).
+    // or old and scanned recently enough.
     for (Episode e : allEpisodes) {
       if (e.getSeasonNumber() == null) {
         log.info("Excluding episode id={} from this scan: no season number", e.getId());
       } else if (!e.getReleaseCandidates().isEmpty()) {
         log.info("Excluding episode S{}E{} from this scan: already has {} pending candidate(s)",
             e.getSeasonNumber(), e.getEpisodeNumber(), e.getReleaseCandidates().size());
-      } else if (isOldAndStale(e, airDateCutoff, createdAtCutoff)) {
-        log.info("Excluding episode S{}E{} from this scan: aired {} and created {}, nothing found yet",
-            e.getSeasonNumber(), e.getEpisodeNumber(), e.getAirDate(), e.getCreatedAt());
+      } else if (isOldAndScannedRecently(e, airDateCutoff, createdAtCutoff, oldScanThreshold)) {
+        log.info("Excluding episode S{}E{} from this scan: aired {}, old episode last scanned {}",
+            e.getSeasonNumber(), e.getEpisodeNumber(), e.getAirDate(), e.getLastScanAt());
       }
     }
     Map<Integer, List<Episode>> episodesBySeason = allEpisodes.stream()
         .filter(e -> e.getSeasonNumber() != null)
         .filter(e -> e.getReleaseCandidates().isEmpty())
-        .filter(e -> !isOldAndStale(e, airDateCutoff, createdAtCutoff))
+        .filter(e -> !isOldAndScannedRecently(e, airDateCutoff, createdAtCutoff, oldScanThreshold))
         .collect(Collectors.groupingBy(Episode::getSeasonNumber));
 
     // Max episode number per season for EpisodeNumberResolver (use all episodes, not just eligible)
@@ -235,6 +238,7 @@ public class TVShowScanTransactionService {
       }
     }
 
+    episodesBySeason.values().forEach(eps -> eps.forEach(Episode::markScanned));
     episodeRepository.saveAll(allEpisodes);
     log.info("Scan done for '{}': added {} candidate(s)", tvShow.getOriginalTitle(), added);
   }
@@ -378,9 +382,15 @@ public class TVShowScanTransactionService {
 
 
   // airDate == null means we don't know the episode's age, so never treat it as stale.
-  private static boolean isOldAndStale(Episode e, LocalDate airDateCutoff, Instant createdAtCutoff) {
+  private static boolean isOld(Episode e, LocalDate airDateCutoff, Instant createdAtCutoff) {
     return e.getAirDate() != null && !e.getAirDate().isAfter(airDateCutoff)
         && !e.getCreatedAt().isAfter(createdAtCutoff);
+  }
+
+  private static boolean isOldAndScannedRecently(Episode e, LocalDate airDateCutoff, Instant createdAtCutoff,
+                                                 Instant oldScanThreshold) {
+    return isOld(e, airDateCutoff, createdAtCutoff)
+        && e.getLastScanAt() != null && e.getLastScanAt().isAfter(oldScanThreshold);
   }
 
   private static String pickMostEnglishTitle(String original, List<String> alternatives, Locale locale) {

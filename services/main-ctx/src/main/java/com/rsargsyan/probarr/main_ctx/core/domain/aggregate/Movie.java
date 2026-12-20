@@ -207,6 +207,13 @@ public class Movie extends AggregateRoot {
     }
   }
 
+  public void clearCoolDown() {
+    if (!coolDownList.isEmpty()) {
+      coolDownList.clear();
+      touch();
+    }
+  }
+
   public void clearBlackListByReason(BlacklistReason reason) {
     if (blackList.removeIf(e -> e.reason() == reason)) {
       touch();

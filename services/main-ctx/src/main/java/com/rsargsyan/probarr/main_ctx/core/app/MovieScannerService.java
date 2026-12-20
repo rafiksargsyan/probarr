@@ -38,7 +38,8 @@ public class MovieScannerService {
     LocalDate releaseDateCutoff = LocalDate.now().minusMonths(config.movieScanSkipAfterReleaseMonths);
     Instant createdAtCutoff = ZonedDateTime.now(ZoneOffset.UTC)
         .minusMonths(config.movieScanSkipAfterCreationMonths).toInstant();
-    List<Long> ids = movieRepository.findIdsDueForScan(threshold, releaseDateCutoff, createdAtCutoff);
+    Instant oldThreshold = Instant.now().minus(config.movieOldScanIntervalSeconds, ChronoUnit.SECONDS);
+    List<Long> ids = movieRepository.findIdsDueForScan(threshold, oldThreshold, releaseDateCutoff, createdAtCutoff);
     log.info("Found {} movie(s) due for scan", ids.size());
     for (Long id : ids) {
       Movie movie = movieRepository.findById(id).orElse(null);

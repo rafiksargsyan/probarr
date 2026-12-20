@@ -20,5 +20,8 @@ public interface EpisodeRepository extends JpaRepository<Episode, Long> {
   @Query(value = "SELECT id FROM episode WHERE black_list @> '[{\"reason\":\"FILE_DOWNLOAD_FAILED\"}]'::jsonb", nativeQuery = true)
   List<Long> findIdsWithFileDownloadFailedBlacklist();
 
+  @Query(value = "SELECT id FROM episode WHERE jsonb_array_length(cool_down_list) > 0", nativeQuery = true)
+  List<Long> findIdsWithCoolDown();
+
   List<Episode> findByScanningTrue();
 }

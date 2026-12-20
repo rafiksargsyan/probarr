@@ -299,6 +299,13 @@ public class Episode extends AggregateRoot {
     return scanning && scanStartedAt != null && scanStartedAt.plus(timeout).isBefore(Instant.now());
   }
 
+  // Records a show-level scan that included this episode, without touching the per-episode
+  // scanning state.
+  public void markScanned() {
+    this.lastScanAt = Instant.now();
+    touch();
+  }
+
   public void onScanCompleted() {
     this.lastScanAt = Instant.now();
     this.scanning = false;
