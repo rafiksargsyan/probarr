@@ -150,6 +150,9 @@ public class EpisodeProcessorTransactionService {
           } catch (org.springframework.web.client.HttpClientErrorException e) {
             log.warn("Permanent error submitting torrent rc={}: {}, adding to cool-down", rc.infoHash(), e.getMessage());
             episode.addToCoolDown(rc.infoHash());
+          } catch (java.net.http.HttpTimeoutException e) {
+            log.warn("Timed out fetching torrent rc={}: {}, adding to cool-down", rc.infoHash(), e.getMessage());
+            episode.addToCoolDown(rc.infoHash());
           } catch (Exception e) {
             log.warn("Failed to submit torrent rc={}: {}, will retry next cycle", rc.infoHash(), e.getMessage());
           }
