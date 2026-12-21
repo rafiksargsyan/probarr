@@ -28,7 +28,8 @@ public interface GrabberrClient {
 
   record TorrentSourceDTO(String value) {}
 
-  record TorrentDownloadDTO(String id, String infoHash, TorrentStatus status, List<TorrentFile> files, Instant createdAt) {}
+  record TorrentDownloadDTO(String id, String infoHash, TorrentStatus status, List<TorrentFile> files,
+                            Instant createdAt, Instant fetchingMetadataAt) {}
 
   record FileDownloadDTO(String id, Integer fileIndex, FileDownloadStatus status,
                          Float progress, String signedUrl, Long fileSizeBytes,

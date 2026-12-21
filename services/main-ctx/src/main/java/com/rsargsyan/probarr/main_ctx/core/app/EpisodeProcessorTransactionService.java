@@ -168,9 +168,13 @@ public class EpisodeProcessorTransactionService {
             int timeoutSeconds = torrent.status() == GrabberrClient.TorrentStatus.QUEUED
                 ? config.queuedTimeoutSeconds
                 : config.metadataFetchTimeoutSeconds;
-            Instant deadline = torrent.createdAt() != null
-                ? torrent.createdAt().plusSeconds(timeoutSeconds)
-                : null;
+            // FETCHING_METADATA counts from when fetching started (older grabberr doesn't send it:
+            // fall back to the submission time, as before)
+            Instant since = torrent.status() == GrabberrClient.TorrentStatus.FETCHING_METADATA
+                && torrent.fetchingMetadataAt() != null
+                ? torrent.fetchingMetadataAt()
+                : torrent.createdAt();
+            Instant deadline = since != null ? since.plusSeconds(timeoutSeconds) : null;
             if (deadline != null && Instant.now().isAfter(deadline)) {
               log.warn("Torrent rc={} stuck in {} past timeout, moving to cool-down",
                   rc.infoHash(), torrent.status());

@@ -143,7 +143,8 @@ public class GrabberrClientImpl implements GrabberrClient {
     if (dto == null) return null;
     List<TorrentFile> files = dto.files() == null ? List.of() :
         dto.files().stream().map(f -> new TorrentFile(f.index(), f.name(), f.sizeBytes())).toList();
-    return new TorrentDownloadDTO(dto.id(), dto.infoHash(), TorrentStatus.valueOf(dto.status()), files, dto.createdAt());
+    return new TorrentDownloadDTO(dto.id(), dto.infoHash(), TorrentStatus.valueOf(dto.status()), files, dto.createdAt(),
+        dto.fetchingMetadataAt());
   }
 
   private FileDownloadDTO toPort(GrabberrFileDownloadDTO dto) {
@@ -159,7 +160,8 @@ public class GrabberrClientImpl implements GrabberrClient {
       @JsonProperty("infoHash") String infoHash,
       @JsonProperty("status") String status,
       @JsonProperty("files") List<GrabberrTorrentFile> files,
-      @JsonProperty("createdAt") Instant createdAt
+      @JsonProperty("createdAt") Instant createdAt,
+      @JsonProperty("fetchingMetadataAt") Instant fetchingMetadataAt
   ) {}
 
   @JsonIgnoreProperties(ignoreUnknown = true)
