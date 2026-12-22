@@ -204,11 +204,14 @@ public class MovieProcessorTransactionService {
                   if (metadata == null) {
                     metadata = probeSignedUrl(fileStatus.signedUrl(), rc);
                   }
-                  boolean accepted = metadata != null && processMediaFile(movie, rc, mediaFile, fileStatus, metadata, legacy);
-                  if (accepted) {
+                  // null = accepted, otherwise why the release was rejected
+                  BlacklistReason rejection = metadata == null
+                      ? BlacklistReason.PROBE_FAILED
+                      : processMediaFile(movie, rc, mediaFile, fileStatus, metadata, legacy);
+                  if (rejection == null) {
                     movie.addToWhiteList(rc.infoHash());
                   } else {
-                    movie.addToBlackList(rc.infoHash(), BlacklistReason.PROCESSING_FAILED);
+                    movie.addToBlackList(rc.infoHash(), rejection);
                   }
                   // Only releases the legacy algorithm accepted are cached
                   if (!config.fileCachingEnabled || !movie.isAcceptedByLegacy(rc.infoHash())) {
@@ -416,7 +419,8 @@ public class MovieProcessorTransactionService {
     }
   }
 
-  private boolean processMediaFile(Movie movie, ReleaseCandidate rc,
+  /** Returns null if the release was accepted, otherwise the reason it was rejected. */
+  private BlacklistReason processMediaFile(Movie movie, ReleaseCandidate rc,
                                    GrabberrClient.TorrentFile mediaFile,
                                    GrabberrClient.FileDownloadDTO fileStatus,
                                    String metadataJson,
@@ -428,7 +432,7 @@ public class MovieProcessorTransactionService {
 
       if (streams.isEmpty() || !"video".equals(streams.get(0).path("codec_type").asText())) {
         log.warn("First stream is not video for rc={}", rc.infoHash());
-        return false;
+        return BlacklistReason.NO_VIDEO_STREAM;
       }
 
       JsonNode videoStream = streams.get(0);
@@ -441,7 +445,7 @@ public class MovieProcessorTransactionService {
       }
       if (!hasAudio) {
         log.warn("No audio stream for rc={}", rc.infoHash());
-        return false;
+        return BlacklistReason.NO_AUDIO_STREAM;
       }
 
       int runtimeSeconds = 0;
@@ -450,9 +454,14 @@ public class MovieProcessorTransactionService {
         double duration = Double.parseDouble(durationStr);
         if (movie.getRuntimeMinutes() != null) {
           double expected = movie.getRuntimeMinutes() * 60.0;
-          if (Math.abs(duration - expected) > 0.2 * expected) {
+          // TMDB's runtime is usually the theatrical cut: a release labelled as a longer cut may
+          // run longer. Too short is never allowed more than 20%, whatever the label says.
+          double maxRatio = rc.edition() != null && rc.edition().isLongerCut()
+              ? config.longerEditionMaxDurationRatio
+              : 1.2;
+          if (duration < 0.8 * expected || duration > maxRatio * expected) {
             log.warn("Duration mismatch for rc={}: got {}s expected ~{}s", rc.infoHash(), (int) duration, (int) expected);
-            return false;
+            return BlacklistReason.DURATION_MISMATCH;
           }
         }
         runtimeSeconds = (int) duration;
@@ -462,8 +471,7 @@ public class MovieProcessorTransactionService {
       // Same check as before: judged on the tracks the legacy algorithm uses
       if (audioTracks.stream().noneMatch(AudioTrack::inLegacy)) {
         log.warn("No audio tracks with detectable language for rc={}, blacklisting", rc.infoHash());
-        movie.addToBlackList(rc.infoHash(), BlacklistReason.NO_AUDIO_TRACKS);
-        return false;
+        return BlacklistReason.NO_AUDIO_TRACKS;
       }
       List<SubtitleTrack> subtitleTracks = MediaMetadataParser.extractSubtitleTracks(streams, movie.getOriginalLocale());
 
@@ -476,15 +484,17 @@ public class MovieProcessorTransactionService {
 
       AddReleaseResult result = movie.addRelease(release);
       log.info("Release for '{}' rc={}: {}", movie.getOriginalTitle(), rc.infoHash(),
-          result.accepted() ? "accepted" : "rejected by comparison");
+          result.accepted() ? "accepted" : "already in the release list");
       for (Release replaced : result.replacedReleases()) {
         unclaimReplacedRelease(replaced);
       }
-      return result.accepted();
+      // Every valid release is kept; addRelease only declines one whose infohash is already in
+      // the release list - a duplicate, so it's whitelisted like an accepted one
+      return null;
 
     } catch (Exception e) {
       log.error("processMediaFile failed for rc={}: {}", rc.infoHash(), e.getMessage());
-      return false;
+      return BlacklistReason.PROCESSING_ERROR;
     }
   }
 

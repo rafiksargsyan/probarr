@@ -220,11 +220,14 @@ public class EpisodeProcessorTransactionService {
                   if (metadata == null) {
                     metadata = probeSignedUrl(fileStatus.signedUrl(), rc);
                   }
-                  boolean accepted = metadata != null && processMediaFile(episode, rc, mediaFile, fileStatus, metadata, legacy);
-                  if (accepted) {
+                  // null = accepted, otherwise why the release was rejected
+                  BlacklistReason rejection = metadata == null
+                      ? BlacklistReason.PROBE_FAILED
+                      : processMediaFile(episode, rc, mediaFile, fileStatus, metadata, legacy);
+                  if (rejection == null) {
                     episode.addToWhiteList(rc.infoHash());
                   } else {
-                    episode.addToBlackList(rc.infoHash(), BlacklistReason.PROCESSING_FAILED);
+                    episode.addToBlackList(rc.infoHash(), rejection);
                   }
                   // Only releases the legacy algorithm accepted are cached
                   if (!config.fileCachingEnabled || !episode.isAcceptedByLegacy(rc.infoHash())) {
@@ -473,7 +476,8 @@ public class EpisodeProcessorTransactionService {
     }
   }
 
-  private boolean processMediaFile(Episode episode, ReleaseCandidate rc,
+  /** Returns null if the release was accepted, otherwise the reason it was rejected. */
+  private BlacklistReason processMediaFile(Episode episode, ReleaseCandidate rc,
                                    GrabberrClient.TorrentFile mediaFile,
                                    GrabberrClient.FileDownloadDTO fileStatus,
                                    String metadataJson,
@@ -485,7 +489,7 @@ public class EpisodeProcessorTransactionService {
 
       if (streams.isEmpty() || !"video".equals(streams.get(0).path("codec_type").asText())) {
         log.warn("First stream is not video for rc={}", rc.infoHash());
-        return false;
+        return BlacklistReason.NO_VIDEO_STREAM;
       }
 
       JsonNode videoStream = streams.get(0);
@@ -498,7 +502,7 @@ public class EpisodeProcessorTransactionService {
       }
       if (!hasAudio) {
         log.warn("No audio stream for rc={}", rc.infoHash());
-        return false;
+        return BlacklistReason.NO_AUDIO_STREAM;
       }
 
       int runtimeSeconds = 0;
@@ -509,7 +513,7 @@ public class EpisodeProcessorTransactionService {
           double expected = episode.getRuntimeSeconds();
           if (Math.abs(duration - expected) > 0.25 * expected) {
             log.warn("Duration mismatch for rc={}: got {}s expected ~{}s", rc.infoHash(), (int) duration, (int) expected);
-            return false;
+            return BlacklistReason.DURATION_MISMATCH;
           }
         }
         runtimeSeconds = (int) duration;
@@ -519,8 +523,7 @@ public class EpisodeProcessorTransactionService {
       // Same check as before: judged on the tracks the legacy algorithm uses
       if (audioTracks.stream().noneMatch(AudioTrack::inLegacy)) {
         log.warn("No audio tracks with detectable language for rc={}, blacklisting", rc.infoHash());
-        episode.addToBlackList(rc.infoHash(), BlacklistReason.NO_AUDIO_TRACKS);
-        return false;
+        return BlacklistReason.NO_AUDIO_TRACKS;
       }
       List<SubtitleTrack> subtitleTracks = MediaMetadataParser.extractSubtitleTracks(streams, episode.getTvShow().getOriginalLocale());
 
@@ -533,15 +536,17 @@ public class EpisodeProcessorTransactionService {
 
       AddReleaseResult result = episode.addRelease(release);
       log.info("Release for episode '{}' rc={}: {}", episodeLabel(episode), rc.infoHash(),
-          result.accepted() ? "accepted" : "rejected by comparison");
+          result.accepted() ? "accepted" : "already in the release list");
       for (Release replaced : result.replacedReleases()) {
         unclaimReplacedRelease(replaced);
       }
-      return result.accepted();
+      // Every valid release is kept; addRelease only declines one whose infohash is already in
+      // the release list - a duplicate, so it's whitelisted like an accepted one
+      return null;
 
     } catch (Exception e) {
       log.error("processMediaFile failed for rc={}: {}", rc.infoHash(), e.getMessage());
-      return false;
+      return BlacklistReason.PROCESSING_ERROR;
     }
   }
 

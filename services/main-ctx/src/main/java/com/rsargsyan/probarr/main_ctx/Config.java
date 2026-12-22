@@ -113,6 +113,11 @@ public class Config {
   @Value("${probarr.file-caching-enabled:false}")
   public boolean fileCachingEnabled;
 
+  // Releases labelled as a longer cut (extended, director's cut, unrated, special edition) may run
+  // up to this many times TMDB's runtime, which is usually the theatrical one
+  @Value("${movie.longer-edition-max-duration-ratio:1.6}")
+  public double longerEditionMaxDurationRatio;
+
   @Value("${movie.queued-timeout-seconds:86400}") // 24 hours default
   public int queuedTimeoutSeconds;
 

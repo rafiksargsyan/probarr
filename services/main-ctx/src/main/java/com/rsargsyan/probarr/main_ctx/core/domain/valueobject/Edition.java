@@ -10,6 +10,11 @@ public enum Edition {
   SPECIAL_EDITION,
   CRITERION;
 
+  /** Editions that are usually longer than the theatrical cut TMDB's runtime describes. */
+  public boolean isLongerCut() {
+    return this == EXTENDED || this == DIRECTORS_CUT || this == UNRATED || this == SPECIAL_EDITION;
+  }
+
   public static Edition fromTitle(String title) {
     if (title == null) return null;
     String t = title.toLowerCase();
