@@ -192,7 +192,8 @@ public class MovieProcessorTransactionService {
                 grabberrClient.claimFile(torrent.id(), mediaFile.index());
                 shouldBreak = true;
               } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED
-                  || fileStatus.status() == GrabberrClient.FileDownloadStatus.DONE) {
+                  || fileStatus.status() == GrabberrClient.FileDownloadStatus.DONE
+                  || isStillDownloadingWithMetadata(fileStatus)) {
                 // Prefer the metadata grabberr captured when the download finished. Without it
                 // (grabberr's own ffprobe failed), the file has to be cached so it can be probed
                 // from S3 - whether or not caching is enabled.
@@ -216,7 +217,10 @@ public class MovieProcessorTransactionService {
                   // Only releases the legacy algorithm accepted are cached
                   if (!config.fileCachingEnabled || !movie.isAcceptedByLegacy(rc.infoHash())) {
                     unclaimFileAfterCommit(torrent.id(), mediaFile.index(), rc.infoHash());
-                  } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED) {
+                  } else if (fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADED
+                      || isStillDownloadingWithMetadata(fileStatus)) {
+                    // Still downloading: the cache request is recorded and grabberr caches the
+                    // file once it's downloaded
                     requestCacheQuietly(torrent.id(), mediaFile.index(), rc.infoHash());
                   }
                 }
@@ -295,6 +299,16 @@ public class MovieProcessorTransactionService {
       return scored.get(0).file();
     }
     return null;
+  }
+
+  /**
+   * Grabberr can read a large file's metadata before the download finishes (through TorBox). The
+   * release is then judged right away; unclaiming it afterwards stops the download.
+   */
+  private static boolean isStillDownloadingWithMetadata(GrabberrClient.FileDownloadDTO fileStatus) {
+    return (fileStatus.status() == GrabberrClient.FileDownloadStatus.SUBMITTED
+        || fileStatus.status() == GrabberrClient.FileDownloadStatus.DOWNLOADING)
+        && fileStatus.metadata() != null;
   }
 
   private boolean isFileDownloadTimedOut(GrabberrClient.FileDownloadDTO fileStatus, long fileSizeBytes) {
