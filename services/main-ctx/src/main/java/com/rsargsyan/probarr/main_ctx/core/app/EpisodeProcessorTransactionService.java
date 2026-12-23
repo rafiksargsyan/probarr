@@ -277,8 +277,14 @@ public class EpisodeProcessorTransactionService {
         || episode.isOnCoolDown(rc.infoHash())
         || rc.excludedFromLegacy());
     if (allDone) {
-      log.info("All candidates processed for episode '{}', clearing RC list", label);
-      episode.clearReleaseCandidates();
+      // Candidates kept for direct-stream selection (excluded from legacy) and those on cool-down
+      // (retried once it's cleared) stay; only settled ones are dropped
+      // Logged only when something was dropped: kept candidates make this true on every pass
+      int dropped = episode.removeSettledReleaseCandidates();
+      if (dropped > 0) {
+        log.info("All candidates processed for episode '{}': dropped {} settled, kept {} (cool-down or excluded from legacy)",
+            label, dropped, episode.getReleaseCandidates().size());
+      }
     }
 
     episodeRepository.save(episode);

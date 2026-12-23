@@ -263,8 +263,14 @@ public class MovieProcessorTransactionService {
         || movie.isOnCoolDown(rc.infoHash())
         || rc.excludedFromLegacy());
     if (allDone) {
-      log.info("All candidates processed for '{}', clearing RC list", movie.getOriginalTitle());
-      movie.clearReleaseCandidates();
+      // Candidates kept for direct-stream selection (excluded from legacy) and those on cool-down
+      // (retried once it's cleared) stay; only settled ones are dropped
+      // Logged only when something was dropped: kept candidates make this true on every pass
+      int dropped = movie.removeSettledReleaseCandidates();
+      if (dropped > 0) {
+        log.info("All candidates processed for '{}': dropped {} settled, kept {} (cool-down or excluded from legacy)",
+            movie.getOriginalTitle(), dropped, movie.getReleaseCandidates().size());
+      }
     }
 
     movieRepository.save(movie);

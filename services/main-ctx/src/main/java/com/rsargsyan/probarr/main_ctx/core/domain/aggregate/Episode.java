@@ -331,6 +331,15 @@ public class Episode extends AggregateRoot {
     touch();
   }
 
+  /** Drops the candidates that are settled (whitelisted or blacklisted); returns how many were dropped. */
+  public int removeSettledReleaseCandidates() {
+    int before = releaseCandidates.size();
+    if (releaseCandidates.removeIf(rc -> isBlacklisted(rc.infoHash()) || isWhiteListed(rc.infoHash()))) {
+      touch();
+    }
+    return before - releaseCandidates.size();
+  }
+
   public void clearBlackList() {
     this.blackList = new ArrayList<>();
     touch();
