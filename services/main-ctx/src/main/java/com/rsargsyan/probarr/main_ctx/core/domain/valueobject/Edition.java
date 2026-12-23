@@ -17,10 +17,11 @@ public enum Edition {
 
   public static Edition fromTitle(String title) {
     if (title == null) return null;
-    String t = title.toLowerCase();
+    String t = title.toLowerCase(java.util.Locale.ROOT);
     if (t.contains("imax")) return IMAX;
     if (t.contains("director") && (t.contains("cut") || t.contains("edition"))) return DIRECTORS_CUT;
-    if (t.contains("extended")) return EXTENDED;
+    // "Расширенная версия": how Russian trackers mark extended cuts
+    if (t.contains("extended") || t.contains("расширенная версия")) return EXTENDED;
     if (t.contains("unrated")) return UNRATED;
     if (t.contains("criterion")) return CRITERION;
     if (t.contains("remaster")) return REMASTERED;
