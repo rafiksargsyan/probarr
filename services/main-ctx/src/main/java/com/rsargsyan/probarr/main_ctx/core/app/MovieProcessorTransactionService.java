@@ -83,9 +83,9 @@ public class MovieProcessorTransactionService {
       if (movie.isBlacklisted(rc.infoHash())) continue;
       if (movie.isWhiteListed(rc.infoHash())) continue;
       if (movie.isOnCoolDown(rc.infoHash())) continue;
-      // Kept for the upcoming direct-stream selection; the legacy algorithm doesn't consider it.
-      if (rc.excludedFromLegacy()) continue;
-      boolean legacy = true;
+      // Excluded from the legacy algorithm (AV1, Dolby Vision, LQ group, low-bitrate BluRay):
+      // processed like any other candidate, stored as a non-legacy release
+      boolean legacy = !rc.excludedFromLegacy();
       if (rc.tracker() != null && rc.tracker().isLanguageSpecific()) {
         boolean betterAlreadyAccepted = false;
         for (int j = 0; j < i; j++) {
@@ -260,8 +260,7 @@ public class MovieProcessorTransactionService {
     boolean allDone = candidates.stream().allMatch(rc ->
         movie.isBlacklisted(rc.infoHash())
         || movie.isWhiteListed(rc.infoHash())
-        || movie.isOnCoolDown(rc.infoHash())
-        || rc.excludedFromLegacy());
+        || movie.isOnCoolDown(rc.infoHash()));
     if (allDone) {
       // Candidates kept for direct-stream selection (excluded from legacy) and those on cool-down
       // (retried once it's cleared) stay; only settled ones are dropped

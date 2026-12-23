@@ -95,9 +95,9 @@ public class EpisodeProcessorTransactionService {
       if (episode.isBlacklisted(rc.infoHash())) continue;
       if (episode.isWhiteListed(rc.infoHash())) continue;
       if (episode.isOnCoolDown(rc.infoHash())) continue;
-      // Kept for the upcoming direct-stream selection; the legacy algorithm doesn't consider it.
-      if (rc.excludedFromLegacy()) continue;
-      boolean legacy = true;
+      // Excluded from the legacy algorithm (AV1, Dolby Vision, LQ group, low-bitrate BluRay):
+      // processed like any other candidate, stored as a non-legacy release
+      boolean legacy = !rc.excludedFromLegacy();
       if (rc.tracker() != null && rc.tracker().isLanguageSpecific()
           && rc.tracker() != TorrentTracker.RUTOR
           && rc.tracker() != TorrentTracker.RUTRACKER_ORG
@@ -274,8 +274,7 @@ public class EpisodeProcessorTransactionService {
     boolean allDone = candidates.stream().allMatch(rc ->
         episode.isBlacklisted(rc.infoHash())
         || episode.isWhiteListed(rc.infoHash())
-        || episode.isOnCoolDown(rc.infoHash())
-        || rc.excludedFromLegacy());
+        || episode.isOnCoolDown(rc.infoHash()));
     if (allDone) {
       // Candidates kept for direct-stream selection (excluded from legacy) and those on cool-down
       // (retried once it's cleared) stay; only settled ones are dropped
