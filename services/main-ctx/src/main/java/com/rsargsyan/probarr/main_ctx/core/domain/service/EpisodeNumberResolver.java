@@ -19,6 +19,7 @@ public final class EpisodeNumberResolver {
   private EpisodeNumberResolver() {}
 
   private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
+  private static final Pattern SEASON_EPISODE_TOKEN = Pattern.compile("^s\\d{1,2}(e\\d{1,4})?$");
   private static final Pattern SEASON_WORD_TOKEN = Pattern.compile("^season\\d{0,2}$");
   private static final Pattern LEADING_TOKEN = Pattern.compile("^[\\s.:,']*([a-z0-9]+)");
   private static final Pattern BARE_EPISODE_RANGE = Pattern.compile("\\be?([0-9]+)\\s*-\\s*([0-9]+)\\b");
@@ -27,8 +28,8 @@ public final class EpisodeNumberResolver {
   /**
    * A prefix match against a show's name is only trustworthy if what immediately follows the
    * matched name is either nothing (a clean boundary into release metadata like "[", "(", "-")
-   * or the show's own expected metadata (a year, or the word "season" - e.g. "Jujutsu Kaisen
-   * Season 3"). If a roman numeral, a small number, or any other word immediately follows, the
+   * or the show's own expected metadata (a year, a season/episode marker like "S03E09" or
+   * "S03.E09", or the word "season" - e.g. "Jujutsu Kaisen Season 3"). If a roman numeral, a small number, or any other word immediately follows, the
    * title is very likely for a *different, more specific* show whose name happens to share this
    * one as a prefix (e.g. "Planet Earth" vs "Planet Earth III", "Star Trek" vs "Star Trek:
    * Discovery") - reject the match in that case rather than silently attributing a different
@@ -38,7 +39,9 @@ public final class EpisodeNumberResolver {
     Matcher m = LEADING_TOKEN.matcher(rest);
     if (!m.find()) return true; // next char is a real separator ('[', '(', '-', '/', ...) or end of title
     String token = m.group(1);
-    return YEAR.matcher(token).matches() || SEASON_WORD_TOKEN.matcher(token).matches();
+    return YEAR.matcher(token).matches()
+        || SEASON_EPISODE_TOKEN.matcher(token).matches()
+        || SEASON_WORD_TOKEN.matcher(token).matches();
   }
 
   /**
@@ -107,7 +110,7 @@ public final class EpisodeNumberResolver {
     }
 
     // Episode range: S01E01-08
-    Pattern episodeRange = Pattern.compile(String.format("s0*%d\\s*e([0-9]+)\\s*-\\s*([0-9]+)", seasonNumber));
+    Pattern episodeRange = Pattern.compile(String.format("s0*%d[\\s._-]*e([0-9]+)\\s*-\\s*([0-9]+)", seasonNumber));
     Matcher rangeEp = episodeRange.matcher(titleLC);
     if (rangeEp.find()) {
       int startEp = Integer.parseInt(rangeEp.group(1));
@@ -119,8 +122,8 @@ public final class EpisodeNumberResolver {
       }
     }
 
-    // Single episode: S01E03
-    Pattern singleEp = Pattern.compile(String.format("s0*%d\\s*e([0-9]+)", seasonNumber));
+    // Single episode: S01E03, S01.E03, S01 E03
+    Pattern singleEp = Pattern.compile(String.format("s0*%d[\\s._-]*e([0-9]+)", seasonNumber));
     Matcher singleM = singleEp.matcher(titleLC);
     if (singleM.find()) {
       return List.of(Integer.parseInt(singleM.group(1)));

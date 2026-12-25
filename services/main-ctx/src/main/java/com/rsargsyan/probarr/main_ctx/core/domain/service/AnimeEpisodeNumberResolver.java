@@ -187,7 +187,7 @@ public final class AnimeEpisodeNumberResolver {
     }
 
     // Episode range: S01E01-08 or S01E01-E08
-    Pattern episodeRange = Pattern.compile(String.format("s0*%d\\s*e([0-9]+)\\s*-\\s*e?([0-9]+)", seasonNumber));
+    Pattern episodeRange = Pattern.compile(String.format("s0*%d[\\s._-]*e([0-9]+)\\s*-\\s*e?([0-9]+)", seasonNumber));
     Matcher rangeEp = episodeRange.matcher(titleLC);
     if (rangeEp.find()) {
       int startEp = Integer.parseInt(rangeEp.group(1));
@@ -200,7 +200,7 @@ public final class AnimeEpisodeNumberResolver {
     }
 
     // Single episode: S01E03
-    Pattern singleEp = Pattern.compile(String.format("s0*%d\\s*e([0-9]+)", seasonNumber));
+    Pattern singleEp = Pattern.compile(String.format("s0*%d[\\s._-]*e([0-9]+)", seasonNumber));
     Matcher singleM = singleEp.matcher(titleLC);
     if (singleM.find()) {
       return List.of(Integer.parseInt(singleM.group(1)));

@@ -323,9 +323,9 @@ public class EpisodeProcessorTransactionService {
       int num = epNum != null ? epNum : absNum;
       int season = seasonNum != null ? seasonNum : 1;
 
-      // Pattern 1: s01e05 format
+      // Pattern 1: s01e05 format, also with a separator before the E: s01.e05, s01 e05, s01_e05
       Pattern sxePattern = Pattern.compile(
-          String.format("s0*%de0*%d[^\\d]", season, num), Pattern.CASE_INSENSITIVE);
+          String.format("s0*%d[\\s._-]*e0*%d[^\\d]", season, num), Pattern.CASE_INSENSITIVE);
       // Pattern 2: 1x05 format
       Pattern nxnPattern = Pattern.compile(
           String.format("0*%dx0*%d[^\\d]", season, num), Pattern.CASE_INSENSITIVE);
