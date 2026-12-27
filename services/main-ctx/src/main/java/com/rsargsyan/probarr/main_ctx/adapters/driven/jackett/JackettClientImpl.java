@@ -44,14 +44,23 @@ public class JackettClientImpl implements IndexerClient {
   }
 
   @Override
+  public List<IndexerRelease> searchTvShow(String title) {
+    return searchTv(title);
+  }
+
+  @Override
   public List<IndexerRelease> searchTvShowSeason(String title, int seasonNumber) {
+    return searchTv(title + String.format(" S%02d", seasonNumber));
+  }
+
+  private List<IndexerRelease> searchTv(String query) {
     UriComponentsBuilder uri = UriComponentsBuilder
         .fromPath("/api/v2.0/indexers/all/results")
         .queryParam("apikey", config.jackettApiKey)
-        .queryParam("Query", title)
+        .queryParam("Query", query)
         .queryParam("Category", 5000)
         .queryParam("Category", 8000);
-    return fetch(uri, "tvsearch title='" + title + "'");
+    return fetch(uri, "tvsearch query='" + query + "'");
   }
 
   private List<IndexerRelease> fetch(UriComponentsBuilder uri, String description) {

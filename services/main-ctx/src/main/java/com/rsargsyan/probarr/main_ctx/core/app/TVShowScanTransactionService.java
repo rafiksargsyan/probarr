@@ -124,8 +124,9 @@ public class TVShowScanTransactionService {
     log.info("Scanning '{}' (search: '{}', {} season(s), {} episode(s))",
         tvShow.getOriginalTitle(), searchTitle, seasons.size(), allEpisodes.size());
 
-    List<IndexerClient.IndexerRelease> releases = indexerClient.searchTvShowSeason(searchTitle, 0);
-    log.info("Got {} releases from indexer for '{}'", releases.size(), searchTitle);
+    List<IndexerClient.IndexerRelease> releases = search(searchTitle, episodesBySeason.keySet());
+    log.info("Got {} releases from indexer for '{}' (title + {} season search(es))",
+        releases.size(), searchTitle, episodesBySeason.size());
 
     // Refresh seed counts of existing releases, including whitelisted ones skipped below.
     Map<String, Integer> seedersByInfoHash = IndexerClient.seedersByInfoHash(releases);
@@ -158,7 +159,8 @@ public class TVShowScanTransactionService {
 
         Resolution resolution = Resolution.fromTitle(r.title());
         if (resolution == null) {
-          if (ripType.isLowQuality()) resolution = Resolution.SD;
+          // CAM/TS rips, and DVD rips (at most 576p), often carry no resolution tag
+          if (ripType.isLowQuality() || ripType == RipType.DVD) resolution = Resolution.SD;
           else {
             log.info("Skipping '{}': unrecognized resolution", r.title());
             continue;
@@ -243,6 +245,17 @@ public class TVShowScanTransactionService {
     log.info("Scan done for '{}': added {} candidate(s)", tvShow.getOriginalTitle(), added);
   }
 
+  // The title search, then one "<title> S02" search per season: each search returns only the
+  // trackers' first page, which for a long-running show is mostly its latest seasons
+  private List<IndexerClient.IndexerRelease> search(String searchTitle, java.util.Set<Integer> seasonNumbers) {
+    List<List<IndexerClient.IndexerRelease>> results = new java.util.ArrayList<>();
+    results.add(indexerClient.searchTvShow(searchTitle));
+    for (int seasonNumber : seasonNumbers.stream().sorted().toList()) {
+      results.add(indexerClient.searchTvShowSeason(searchTitle, seasonNumber));
+    }
+    return IndexerClient.distinct(results);
+  }
+
   @Transactional
   public void markEpisodeScanning(Long episodeId) {
     episodeRepository.findById(episodeId).ifPresent(ep -> {
@@ -290,7 +303,8 @@ public class TVShowScanTransactionService {
         .sum();
 
     String searchTitle = pickMostEnglishTitle(tvShow.getOriginalTitle(), tvShow.getNames(), tvShow.getOriginalLocale());
-    List<IndexerClient.IndexerRelease> releases = indexerClient.searchTvShowSeason(searchTitle, 0);
+    List<IndexerClient.IndexerRelease> releases =
+        search(searchTitle, seasonNumber != null ? java.util.Set.of(seasonNumber) : java.util.Set.of());
     log.info("Got {} releases from indexer for episode [{}/S{}/E{}]",
         releases.size(), searchTitle, seasonNumber, episode.getEpisodeNumber());
 
@@ -321,7 +335,8 @@ public class TVShowScanTransactionService {
 
         Resolution resolution = Resolution.fromTitle(r.title());
         if (resolution == null) {
-          if (ripType.isLowQuality()) resolution = Resolution.SD;
+          // CAM/TS rips, and DVD rips (at most 576p), often carry no resolution tag
+          if (ripType.isLowQuality() || ripType == RipType.DVD) resolution = Resolution.SD;
           else {
             log.info("Skipping '{}': unrecognized resolution", r.title());
             continue;

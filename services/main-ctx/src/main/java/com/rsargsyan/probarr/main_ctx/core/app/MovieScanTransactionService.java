@@ -99,7 +99,8 @@ public class MovieScanTransactionService {
         }
         Resolution resolution = Resolution.fromTitle(r.title());
         if (resolution == null) {
-          if (ripType.isLowQuality()) resolution = Resolution.SD;
+          // CAM/TS rips, and DVD rips (at most 576p), often carry no resolution tag
+          if (ripType.isLowQuality() || ripType == RipType.DVD) resolution = Resolution.SD;
           else {
             log.info("Skipping '{}': unrecognized resolution", r.title());
             continue;
