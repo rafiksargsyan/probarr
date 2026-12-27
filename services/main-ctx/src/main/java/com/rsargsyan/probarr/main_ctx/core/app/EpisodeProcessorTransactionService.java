@@ -671,9 +671,14 @@ public class EpisodeProcessorTransactionService {
     }
   }
 
+  private static boolean isLowQuality(ReleaseCandidate rc) {
+    return rc.ripType() != null && rc.ripType().isLowQuality();
+  }
+
   private Comparator<ReleaseCandidate> releaseCandidateComparator() {
     Comparator<ReleaseCandidate> byRipQualityDesc =
-        Comparator.comparingInt((ReleaseCandidate rc) -> rc.ripType().quality()).reversed();
+        // An unknown rip type (no source in the title) ranks below every known one
+        Comparator.comparingInt((ReleaseCandidate rc) -> rc.ripType() != null ? rc.ripType().quality() : -1).reversed();
     Comparator<ReleaseCandidate> byResolutionDesc =
         Comparator.comparing(ReleaseCandidate::resolution).reversed();
     // Fixed sentinel for a missing date, not a per-pair tie-and-defer-to-seeders rule - see
@@ -687,8 +692,8 @@ public class EpisodeProcessorTransactionService {
     return Comparator
         // See MovieProcessorTransactionService.releaseCandidateComparator() for why this must be
         // the top-level key rather than a per-pair "either side is low quality" check.
-        .comparing((ReleaseCandidate rc) -> rc.ripType().isLowQuality())
-        .thenComparing((a, b) -> a.ripType().isLowQuality()
+        .comparing((ReleaseCandidate rc) -> isLowQuality(rc))
+        .thenComparing((a, b) -> isLowQuality(a)
             ? byRipQualityDesc.compare(a, b)
             : byResolutionDesc.compare(a, b))
         .thenComparing(byRipQualityDesc)

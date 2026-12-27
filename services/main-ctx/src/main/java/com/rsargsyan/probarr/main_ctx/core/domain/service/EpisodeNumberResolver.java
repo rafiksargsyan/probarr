@@ -21,6 +21,8 @@ public final class EpisodeNumberResolver {
   private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
   private static final Pattern SEASON_EPISODE_TOKEN = Pattern.compile("^s\\d{1,2}(e\\d{1,4})?$");
   private static final Pattern SEASON_WORD_TOKEN = Pattern.compile("^season\\d{0,2}$");
+  // "Show Complete (001-500)", "Show Batch": the whole show in one torrent
+  private static final Pattern COMPLETE_TOKEN = Pattern.compile("^(complete|batch)$");
   private static final Pattern LEADING_TOKEN = Pattern.compile("^[\\s.:,']*([a-z0-9]+)");
   private static final Pattern BARE_EPISODE_RANGE = Pattern.compile("\\be?([0-9]+)\\s*-\\s*([0-9]+)\\b");
   private static final Pattern BARE_EPISODE_SINGLE = Pattern.compile("\\be([0-9]+)\\b");
@@ -44,7 +46,8 @@ public final class EpisodeNumberResolver {
     String token = m.group(1);
     return YEAR.matcher(token).matches()
         || SEASON_EPISODE_TOKEN.matcher(token).matches()
-        || SEASON_WORD_TOKEN.matcher(token).matches();
+        || SEASON_WORD_TOKEN.matcher(token).matches()
+        || COMPLETE_TOKEN.matcher(token).matches();
   }
 
   /**

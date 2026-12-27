@@ -1,6 +1,7 @@
 package com.rsargsyan.probarr.main_ctx.core.domain.service;
 
 import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.LegacyExclusion;
+import com.rsargsyan.probarr.main_ctx.core.domain.valueobject.RipType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -140,6 +141,7 @@ public class ReleaseTitleFilter {
     if (AV1.matcher(title).find())             result.add(LegacyExclusion.AV1);
     if (DV.matcher(title).find())              result.add(LegacyExclusion.DOLBY_VISION);
     if (MARKED_LQ_GROUP.matcher(title).find()) result.add(LegacyExclusion.LQ_GROUP);
+    if (RipType.fromTitle(title) == null)      result.add(LegacyExclusion.UNKNOWN_RIP_TYPE);
     return result;
   }
 

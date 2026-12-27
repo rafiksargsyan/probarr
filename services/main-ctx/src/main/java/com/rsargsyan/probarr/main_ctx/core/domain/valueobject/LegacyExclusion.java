@@ -11,5 +11,7 @@ public enum LegacyExclusion {
   // YIFY / YTS / RARBG / GalaxyRG: small, widely compatible encodes, "low quality" by Radarr's standards
   LQ_GROUP,
   // BluRay encode below the legacy minimum bitrate (1.5 MB/s)
-  LOW_BITRATE_BLURAY
+  LOW_BITRATE_BLURAY,
+  // No source (BluRay, WEB, HDTV, ...) in the title, common for fansub batches
+  UNKNOWN_RIP_TYPE
 }

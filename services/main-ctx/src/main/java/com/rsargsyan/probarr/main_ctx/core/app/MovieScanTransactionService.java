@@ -97,15 +97,13 @@ public class MovieScanTransactionService {
           log.info("Skipping '{}': Nyaa releases are anime-only, not used for movies", r.title());
           continue;
         }
+        // Null when the title names no source: kept, but outside the legacy algorithm
+        // (LegacyExclusion.UNKNOWN_RIP_TYPE)
         RipType ripType = RipType.fromTitle(r.title());
-        if (ripType == null) {
-          log.info("Skipping '{}': unrecognized rip type", r.title());
-          continue;
-        }
         Resolution resolution = Resolution.fromTitle(r.title());
         if (resolution == null) {
           // CAM/TS rips, and DVD rips (at most 576p), often carry no resolution tag
-          if (ripType.isLowQuality() || ripType == RipType.DVD) resolution = Resolution.SD;
+          if (ripType != null && (ripType.isLowQuality() || ripType == RipType.DVD)) resolution = Resolution.SD;
           else {
             log.info("Skipping '{}': unrecognized resolution", r.title());
             continue;

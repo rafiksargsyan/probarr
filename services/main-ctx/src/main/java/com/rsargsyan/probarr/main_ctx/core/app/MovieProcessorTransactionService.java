@@ -621,9 +621,14 @@ public class MovieProcessorTransactionService {
     }
   }
 
+  private static boolean isLowQuality(ReleaseCandidate rc) {
+    return rc.ripType() != null && rc.ripType().isLowQuality();
+  }
+
   private Comparator<ReleaseCandidate> releaseCandidateComparator() {
     Comparator<ReleaseCandidate> byRipQualityDesc =
-        Comparator.comparingInt((ReleaseCandidate rc) -> rc.ripType().quality()).reversed();
+        // An unknown rip type (no source in the title) ranks below every known one
+        Comparator.comparingInt((ReleaseCandidate rc) -> rc.ripType() != null ? rc.ripType().quality() : -1).reversed();
     Comparator<ReleaseCandidate> byResolutionDesc =
         Comparator.comparing(ReleaseCandidate::resolution).reversed();
     // Missing release date sorts as "oldest" via a fixed sentinel, not a per-pair tie-and-defer-
@@ -647,8 +652,8 @@ public class MovieProcessorTransactionService {
         // what makes a comparator non-transitive and trips TimSort's contract check. Branching on
         // a.ripType().isLowQuality() in the next step is safe only because thenComparing never
         // even calls it unless this key already proved a and b share the same isLowQuality value.
-        .comparing((ReleaseCandidate rc) -> rc.ripType().isLowQuality())
-        .thenComparing((a, b) -> a.ripType().isLowQuality()
+        .comparing((ReleaseCandidate rc) -> isLowQuality(rc))
+        .thenComparing((a, b) -> isLowQuality(a)
             ? byRipQualityDesc.compare(a, b)
             : byResolutionDesc.compare(a, b))
         .thenComparing(byRipQualityDesc)
