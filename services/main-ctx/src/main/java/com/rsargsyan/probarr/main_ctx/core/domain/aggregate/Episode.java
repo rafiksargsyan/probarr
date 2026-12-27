@@ -178,6 +178,15 @@ public class Episode extends AggregateRoot {
     return new AddReleaseResult(true, List.of());
   }
 
+  /** Why a release found by a scan isn't added as a candidate, null when it is. */
+  public String candidateSkipReason(String infoHash) {
+    if (isBlacklisted(infoHash)) return "blacklisted";
+    if (isWhiteListed(infoHash)) return "already whitelisted";
+    // Until the cool-down is cleared: added now, it would only block the next scans
+    if (isOnCoolDown(infoHash)) return "on cool-down";
+    return null;
+  }
+
   /** Whitelisted by the legacy algorithm, i.e. not merely kept as a non-legacy release. */
   public boolean isAcceptedByLegacy(String infoHash) {
     return isWhiteListed(infoHash)

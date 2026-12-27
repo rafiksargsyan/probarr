@@ -211,8 +211,9 @@ public class TVShowScanTransactionService {
 
           if (episodeNumbers == null) {
             for (Episode ep : episodes) {
-              if (ep.isBlacklisted(r.infoHash())) {
-                log.info("Skipping '{}' for episode S{}E{}: blacklisted", r.title(), seasonNumber, ep.getEpisodeNumber());
+              String skip = ep.candidateSkipReason(r.infoHash());
+              if (skip != null) {
+                log.info("Skipping '{}' for episode S{}E{}: {}", r.title(), seasonNumber, ep.getEpisodeNumber(), skip);
               } else {
                 ep.addReleaseCandidate(candidate);
                 added++;
@@ -226,8 +227,9 @@ public class TVShowScanTransactionService {
               Episode ep = episodes.stream().filter(e -> epNum == e.getEpisodeNumber()).findFirst().orElse(null);
               if (ep == null) {
                 log.info("Skipping '{}' for episode S{}E{}: no matching episode entity", r.title(), seasonNumber, epNum);
-              } else if (ep.isBlacklisted(r.infoHash())) {
-                log.info("Skipping '{}' for episode S{}E{}: blacklisted", r.title(), seasonNumber, epNum);
+              } else if (ep.candidateSkipReason(r.infoHash()) != null) {
+                log.info("Skipping '{}' for episode S{}E{}: {}", r.title(), seasonNumber, epNum,
+                    ep.candidateSkipReason(r.infoHash()));
               } else {
                 ep.addReleaseCandidate(candidate);
               }
@@ -375,8 +377,9 @@ public class TVShowScanTransactionService {
             || (episode.getEpisodeNumber() != null && episodeNumbers.contains(episode.getEpisodeNumber()));
 
         if (matchesThisEpisode) {
-          if (episode.isBlacklisted(r.infoHash())) {
-            log.info("Skipping '{}' for episode S{}E{}: blacklisted", r.title(), seasonNumber, episode.getEpisodeNumber());
+          String skip = episode.candidateSkipReason(r.infoHash());
+          if (skip != null) {
+            log.info("Skipping '{}' for episode S{}E{}: {}", r.title(), seasonNumber, episode.getEpisodeNumber(), skip);
           } else {
             episode.addReleaseCandidate(candidate);
             added++;

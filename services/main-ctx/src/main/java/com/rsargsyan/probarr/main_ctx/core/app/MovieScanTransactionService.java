@@ -88,6 +88,11 @@ public class MovieScanTransactionService {
           log.info("Skipping '{}': already whitelisted", r.title());
           continue;
         }
+        // Skipped until the cool-down is cleared: added now, it would only block the next scans
+        if (movie.isOnCoolDown(r.infoHash())) {
+          log.info("Skipping '{}': on cool-down", r.title());
+          continue;
+        }
         if (TorrentTracker.fromJackettName(r.tracker()).orElse(null) == TorrentTracker.NYAA) {
           log.info("Skipping '{}': Nyaa releases are anime-only, not used for movies", r.title());
           continue;
