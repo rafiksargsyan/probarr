@@ -144,7 +144,9 @@ public final class AnimeEpisodeNumberResolver {
         && !seasonWord.matcher(titleLC).find()
         && !seasonTemporada.matcher(titleLC).find()
         && !seasonSaison.matcher(titleLC).find()
-        && !singleSeason) {
+        // A single-season show needs no season marker, but a title naming another season is
+        // still not this show's (both fallbacks below require no season marker, so it's rejected)
+        && (!singleSeason || anySeasonDirect.matcher(titleLC).find() || anySeasonWord.matcher(titleLC).find())) {
       // No season marker for THIS season. For a multi-season show this is normally a reject -
       // unless the title carries a bare episode range AND doesn't commit to any season at all
       // (checked via anySeasonDirect/anySeasonWord, not just this season's), which fansub batch

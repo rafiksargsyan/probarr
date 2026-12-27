@@ -24,6 +24,9 @@ public final class EpisodeNumberResolver {
   private static final Pattern LEADING_TOKEN = Pattern.compile("^[\\s.:,']*([a-z0-9]+)");
   private static final Pattern BARE_EPISODE_RANGE = Pattern.compile("\\be?([0-9]+)\\s*-\\s*([0-9]+)\\b");
   private static final Pattern BARE_EPISODE_SINGLE = Pattern.compile("\\be([0-9]+)\\b");
+  // Any season at all, not just the one being tested
+  private static final Pattern ANY_SEASON_DIRECT = Pattern.compile("\\bs[0-9]+[^\\d]");
+  private static final Pattern ANY_SEASON_WORD = Pattern.compile("\\bseason\\s*[0-9]+[^\\d]");
 
   /**
    * A prefix match against a show's name is only trustworthy if what immediately follows the
@@ -105,7 +108,9 @@ public final class EpisodeNumberResolver {
         && !seasonWord.matcher(titleLC).find()
         && !seasonTemporada.matcher(titleLC).find()
         && !seasonSaison.matcher(titleLC).find()
-        && !singleSeason) {
+        // A single-season show needs no season marker, but a title naming another season
+        // ("BBC Frozen Planet S02E06" for a one-season "Frozen Planet") is still not this show's
+        && (!singleSeason || ANY_SEASON_DIRECT.matcher(titleLC).find() || ANY_SEASON_WORD.matcher(titleLC).find())) {
       return List.of();
     }
 
